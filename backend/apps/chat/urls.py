@@ -1,0 +1,9 @@
+"""URL routes for the chat assistant."""
+
+from django.urls import path
+
+from .views import ChatView
+
+urlpatterns = [
+    path("", ChatView.as_view(), name="chat"),
+]

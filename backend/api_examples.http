@@ -1,0 +1,151 @@
+@baseUrl = http://127.0.0.1:8000/api
+
+### 1. Health Check
+GET {{baseUrl}}/health/
+
+### 2. Register User
+POST {{baseUrl}}/auth/register/
+Content-Type: application/json
+
+{
+  "username": "traveler1",
+  "email": "traveler1@example.com",
+  "password": "StrongPassword123!",
+  "password2": "StrongPassword123!"
+}
+
+### 3. Login (Demo User)
+# @name login
+POST {{baseUrl}}/auth/login/
+Content-Type: application/json
+
+{
+  "username": "demo",
+  "password": "demo12345"
+}
+
+### 4. Current User Profile
+GET {{baseUrl}}/auth/me/
+Authorization: Bearer {{login.response.body.access}}
+
+### 5. Refresh Token
+POST {{baseUrl}}/auth/refresh/
+Content-Type: application/json
+
+{
+  "refresh": "{{login.response.body.refresh}}"
+}
+
+### 6. List Destinations (with filters)
+GET {{baseUrl}}/destinations/?category=beach&max_budget=5000
+
+### 7. Destination Detail
+GET {{baseUrl}}/destinations/1/
+
+### 8. Generate Trip Itinerary (Public, AI with automatic fallback)
+POST {{baseUrl}}/trips/generate/
+Content-Type: application/json
+
+{
+  "destination": 1,
+  "duration": 3,
+  "budget": 18000,
+  "travelers": 2,
+  "interests": ["beaches", "food"],
+  "travel_style": "standard",
+  "accommodation_preference": "hotel"
+}
+
+### 9. Save Trip (Authenticated)
+POST {{baseUrl}}/trips/
+Authorization: Bearer {{login.response.body.access}}
+Content-Type: application/json
+
+{
+  "destination": 1,
+  "duration": 3,
+  "budget": 18000,
+  "travelers": 2,
+  "interests": ["beaches", "food"],
+  "travel_style": "standard",
+  "accommodation_preference": "hotel",
+  "generated_by": "fallback",
+  "itinerary": {
+    "destination": "Goa",
+    "summary": "Sample 3-day Goa trip",
+    "days": [
+      {
+        "day": 1,
+        "title": "Day 1: Arrival",
+        "activities": [
+          {
+            "time_slot": "morning",
+            "name": "Beach Walk",
+            "description": "Morning walk along the shore.",
+            "category": "beaches",
+            "estimated_cost": 0
+          }
+        ],
+        "food_suggestions": ["Goan Fish Curry"]
+      },
+      {
+        "day": 2,
+        "title": "Day 2: Explore",
+        "activities": [
+          {
+            "time_slot": "afternoon",
+            "name": "Spice Plantation",
+            "description": "Guided tour of a local spice farm.",
+            "category": "nature",
+            "estimated_cost": 1200
+          }
+        ],
+        "food_suggestions": ["Local thali"]
+      },
+      {
+        "day": 3,
+        "title": "Day 3: Departure",
+        "activities": [
+          {
+            "time_slot": "evening",
+            "name": "Sunset Point",
+            "description": "Sunset views before departure.",
+            "category": "relaxation",
+            "estimated_cost": 0
+          }
+        ],
+        "food_suggestions": ["Cafe snacks"]
+      }
+    ],
+    "budget_breakdown": {
+      "transportation": 3000,
+      "accommodation": 6000,
+      "food": 3000,
+      "activities": 1200,
+      "miscellaneous": 1000
+    },
+    "estimated_total": 14200,
+    "travel_tips": ["Carry sunscreen."],
+    "disclaimer": "All costs are approximate estimates, not live prices."
+  }
+}
+
+### 10. List My Trips
+GET {{baseUrl}}/trips/
+Authorization: Bearer {{login.response.body.access}}
+
+### 11. Get Trip Detail
+GET {{baseUrl}}/trips/1/
+Authorization: Bearer {{login.response.body.access}}
+
+### 12. Delete Trip
+DELETE {{baseUrl}}/trips/1/
+Authorization: Bearer {{login.response.body.access}}
+
+### 13. Travel Assistant Chat
+POST {{baseUrl}}/chat/
+Content-Type: application/json
+
+{
+  "message": "What should I pack for a 3-day trip to Goa?"
+}
