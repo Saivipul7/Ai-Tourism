@@ -67,7 +67,7 @@ export default function Navbar() {
             </span>
           </NavLink>
           {isAuthenticated && (
-            <NavLink to="/my-trips" className={navLinkClass}>
+            <NavLink to="/trips" className={navLinkClass}>
               <span className="inline-flex items-center gap-1.5">
                 <BookmarkCheck className="h-4 w-4" />
                 My Trips
@@ -109,7 +109,7 @@ export default function Navbar() {
                     </p>
                   </div>
                   <Link
-                    to="/my-trips"
+                    to="/trips"
                     onClick={() => setMenuOpen(false)}
                     className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
                   >
@@ -169,7 +169,7 @@ export default function Navbar() {
               Assistant
             </NavLink>
             {isAuthenticated && (
-              <NavLink to="/my-trips" className={navLinkClass} onClick={() => setMobileOpen(false)}>
+              <NavLink to="/trips" className={navLinkClass} onClick={() => setMobileOpen(false)}>
                 My Trips
               </NavLink>
             )}

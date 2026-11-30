@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/layout/Layout";
 import ProtectedRoute from "./components/layout/ProtectedRoute";
 import DestinationDetailPage from "./pages/DestinationDetailPage";
@@ -42,13 +42,14 @@ export default function App() {
           }
         />
         <Route
-          path="/my-trips"
+          path="/trips"
           element={
             <ProtectedRoute>
               <MyTrips />
             </ProtectedRoute>
           }
         />
+        <Route path="/my-trips" element={<Navigate to="/trips" replace />} />
         <Route
           path="/trips/:id"
           element={

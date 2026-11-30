@@ -1,38 +1,93 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getTrip } from "../api/trips";
+import { deleteTrip, getTrip } from "../api/trips";
 import { getErrorMessage } from "../api/errors";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import ErrorState from "../components/ui/ErrorState";
-import DayCard from "../components/itinerary/DayCard";
-import BudgetBreakdown from "../components/itinerary/BudgetBreakdown";
+import Modal from "../components/ui/Modal";
+import { BudgetBreakdown, ItineraryView } from "../components/itinerary";
+import { useToast } from "../context/ToastContext";
 import { formatINR } from "../utils/formatters";
+
+function formatPreference(value) {
+  if (!value) return "Not specified";
+  return value
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatTripDates(startDate, duration) {
+  if (!startDate) return null;
+
+  const start = new Date(`${startDate}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return startDate;
+
+  const formatDate = (date) =>
+    date.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+
+  const days = Number(duration);
+  if (!Number.isInteger(days) || days < 1) return formatDate(start);
+
+  const end = new Date(start);
+  end.setDate(end.getDate() + days - 1);
+  return `${formatDate(start)} – ${formatDate(end)}`;
+}
 
 export default function TripDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [trip, setTrip] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notFound, setNotFound] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const loadTrip = async () => {
+  const loadTrip = useCallback(async () => {
     setLoading(true);
     setError("");
+    setNotFound(false);
     try {
       setTrip(await getTrip(id));
     } catch (err) {
-      setError(getErrorMessage(err, "Could not load this trip."));
+      const status = err?.response?.status;
+      setNotFound(status === 403 || status === 404);
+      setError(
+        status === 403 || status === 404
+          ? "This trip may not exist or you may not have permission to view it."
+          : getErrorMessage(err, "Could not load this trip.")
+      );
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     loadTrip();
-  }, [id]);
+  }, [loadTrip]);
+
+  const handleDelete = async () => {
+    if (!trip) return;
+    setDeleting(true);
+    try {
+      await deleteTrip(trip.id);
+      showToast("Trip deleted", "success");
+      navigate("/trips", { replace: true });
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not delete this trip."), "error");
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -45,7 +100,17 @@ export default function TripDetailPage() {
   if (error) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-10">
-        <ErrorState title="Unable to open trip" message={error} onRetry={loadTrip} />
+        <ErrorState
+          title={notFound ? "Trip not found" : "Unable to open trip"}
+          message={error}
+          onRetry={notFound ? null : loadTrip}
+        />
+        <div className="mt-4 text-center">
+          <Button variant="outline" onClick={() => navigate("/trips")}>
+            <ArrowLeft className="h-4 w-4" />
+            Back to My Trips
+          </Button>
+        </div>
       </div>
     );
   }
@@ -55,13 +120,53 @@ export default function TripDetailPage() {
   const itinerary = trip.itinerary || {};
   const destination =
     trip.destination_detail?.name || trip.destination_text || "Saved trip";
+  const preferences = [
+    ["Destination", destination],
+    ...(trip.start_date
+      ? [["Dates", formatTripDates(trip.start_date, trip.duration)]]
+      : []),
+    ["Duration", `${trip.duration} days`],
+    ["Travelers", trip.travelers],
+    ["Budget", formatINR(trip.budget)],
+    [
+      "Interests",
+      Array.isArray(trip.interests) && trip.interests.length
+        ? trip.interests.map(formatPreference).join(", ")
+        : "Not specified",
+    ],
+    ["Travel style", formatPreference(trip.travel_style)],
+    ["Accommodation", formatPreference(trip.accommodation_preference)],
+  ];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <Button variant="ghost" onClick={() => navigate("/my-trips")} className="mb-6">
-        <ArrowLeft className="h-4 w-4" />
-        Back to My Trips
-      </Button>
+      <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" onClick={() => navigate("/trips")}>
+          <ArrowLeft className="h-4 w-4" />
+          Back to My Trips
+        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            Print
+          </Button>
+          <span title="Coming soon">
+            <Button
+              variant="outline"
+              disabled
+              title="Coming soon"
+              aria-label="Ask Assistant about this trip. Coming soon"
+            >
+              <Sparkles className="h-4 w-4" />
+              Ask Assistant about this trip
+            </Button>
+          </span>
+          <Button variant="danger" onClick={() => setConfirmDelete(true)}>
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </Button>
+        </div>
+      </div>
 
       <header className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-card sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -78,27 +183,29 @@ export default function TripDetailPage() {
               <p className="mt-3 max-w-3xl leading-relaxed text-slate-600">{itinerary.summary}</p>
             )}
           </div>
-          <div className="flex gap-3 text-sm">
-            <div className="rounded-xl bg-slate-50 px-4 py-3 text-center">
-              <p className="text-xs text-slate-500">Duration</p>
-              <p className="mt-1 font-bold text-slate-900">{trip.duration} days</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 px-4 py-3 text-center">
-              <p className="text-xs text-slate-500">Travelers</p>
-              <p className="mt-1 font-bold text-slate-900">{trip.travelers}</p>
-            </div>
-          </div>
         </div>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
-          {(itinerary.days || []).map((day) => <DayCard key={day.day} day={day} />)}
-          {!itinerary.days?.length && (
-            <Card className="p-6 text-sm text-slate-600">No itinerary details were stored for this trip.</Card>
-          )}
+          <ItineraryView
+            itinerary={itinerary}
+            emptyMessage="No itinerary details were stored for this trip."
+          />
         </div>
         <aside className="space-y-6 lg:col-span-4">
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-lg font-bold text-slate-900">Trip preferences</h2>
+            <dl className="mt-4 space-y-4">
+              {preferences.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs font-medium text-slate-500">{label}</dt>
+                  <dd className="mt-1 text-sm font-semibold text-slate-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+
           <BudgetBreakdown
             breakdown={itinerary.budget_breakdown || {}}
             estimatedTotal={trip.estimated_cost}
@@ -113,13 +220,37 @@ export default function TripDetailPage() {
                 <p className="mt-1 font-bold text-slate-900">{formatINR(trip.budget)}</p>
               </div>
               <div>
-                <p className="text-slate-500">Estimated cost</p>
+                <p className="text-slate-500">Estimated cost (approx.)</p>
                 <p className="mt-1 font-bold text-slate-900">{formatINR(trip.estimated_cost)}</p>
               </div>
             </div>
           </Card>
         </aside>
       </div>
+
+      <Modal
+        isOpen={confirmDelete}
+        onClose={() => {
+          if (!deleting) setConfirmDelete(false);
+        }}
+        title="Delete saved trip?"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDelete(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDelete} loading={deleting}>
+              Delete trip
+            </Button>
+          </>
+        }
+      >
+        This will permanently delete the saved trip to <strong>{destination}</strong>.
+      </Modal>
     </div>
   );
 }

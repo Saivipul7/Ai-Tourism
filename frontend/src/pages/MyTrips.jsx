@@ -218,7 +218,7 @@ export default function MyTrips() {
                       <span className="font-semibold text-slate-900">{formatINR(trip.budget)}</span>
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-3 text-sm">
-                      <span className="text-slate-500">Estimated</span>
+                      <span className="text-slate-500">Estimated (approx.)</span>
                       <span className="font-bold text-slate-900">{formatINR(trip.estimated_cost)}</span>
                     </div>
                     <Badge

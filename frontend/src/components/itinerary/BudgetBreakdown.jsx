@@ -14,6 +14,7 @@ export default function BudgetBreakdown({ breakdown, estimatedTotal }) {
   return (
     <Card className="p-5 sm:p-6">
       <h2 className="text-lg font-bold text-slate-900">Budget breakdown</h2>
+      <p className="mt-1 text-xs text-slate-500">All amounts are approximate estimates.</p>
       <div className="mt-5 space-y-4">
         {entries.map(([label, value]) => (
           <div key={label}>
@@ -31,7 +32,7 @@ export default function BudgetBreakdown({ breakdown, estimatedTotal }) {
         ))}
       </div>
       <div className="mt-6 flex items-end justify-between border-t border-slate-100 pt-5">
-        <span className="text-sm font-semibold text-slate-700">Estimated total</span>
+        <span className="text-sm font-semibold text-slate-700">Estimated total (approx.)</span>
         <span className="text-2xl font-extrabold text-slate-900">{formatINR(estimatedTotal)}</span>
       </div>
     </Card>

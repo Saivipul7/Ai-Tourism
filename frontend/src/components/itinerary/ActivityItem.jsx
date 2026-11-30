@@ -8,7 +8,7 @@ export default function ActivityItem({ activity }) {
       <div className="flex items-start justify-between gap-3">
         <h4 className="font-bold text-slate-900">{activity.name}</h4>
         <span className="whitespace-nowrap text-sm font-bold text-brand-700">
-          {formatINR(activity.estimated_cost)}
+          Approx. {formatINR(activity.estimated_cost)}
         </span>
       </div>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">{activity.description}</p>

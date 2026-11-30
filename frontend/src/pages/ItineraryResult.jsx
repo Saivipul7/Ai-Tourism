@@ -4,11 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
-import DayCard from "../components/itinerary/DayCard";
-import BudgetBreakdown from "../components/itinerary/BudgetBreakdown";
+import { BudgetBreakdown, ItineraryView } from "../components/itinerary";
 import { useToast } from "../context/ToastContext";
 import { saveTrip as saveTripApi } from "../api/trips";
 import { getErrorMessage } from "../api/errors";
+import { useAuth } from "../context/AuthContext";
 import { formatINR } from "../utils/formatters";
 
 const STORAGE_KEY = "tripwise_itinerary";
@@ -25,6 +25,7 @@ export default function ItineraryResult() {
   const location = useLocation();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { isAuthenticated } = useAuth();
   const [saving, setSaving] = useState(false);
   const itinerary = location.state?.itinerary || readStoredItinerary();
   const plannerValues = location.state?.plannerValues;
@@ -61,6 +62,10 @@ export default function ItineraryResult() {
   const saveTrip = async () => {
     if (!storedValues) {
       showToast("Trip details are unavailable.", "error");
+      return;
+    }
+    if (!isAuthenticated) {
+      navigate("/login", { state: { from: location } });
       return;
     }
 
@@ -141,7 +146,7 @@ export default function ItineraryResult() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
-          {(itinerary.days || []).map((day) => <DayCard key={day.day} day={day} />)}
+          <ItineraryView itinerary={itinerary} />
         </div>
 
         <aside className="space-y-6 lg:col-span-4">
