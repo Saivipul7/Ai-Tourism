@@ -11,4 +11,22 @@
   body {
     @apply bg-slate-50 text-slate-900;
   }
+
+  @media print {
+    .app-header,
+    footer,
+    .no-print {
+      display: none !important;
+    }
+
+    body,
+    main {
+      background: white !important;
+    }
+
+    .shadow-card,
+    .shadow-soft {
+      box-shadow: none !important;
+    }
+  }
 }

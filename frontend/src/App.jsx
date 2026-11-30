@@ -6,8 +6,12 @@ import ExplorePage from "./pages/ExplorePage";
 import HomePage from "./pages/HomePage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import Planner from "./pages/Planner";
+import ItineraryResult from "./pages/ItineraryResult";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
+import MyTrips from "./pages/MyTrips";
+import TripDetailPage from "./pages/TripDetailPage";
 
 export default function App() {
   return (
@@ -21,23 +25,11 @@ export default function App() {
 
         <Route
           path="/planner"
-          element={
-            <PlaceholderPage
-              title="AI Personalized Trip Planner"
-              stage="Coming in Stage 2"
-              description="Configure your destination, budget, travel style, and interests to generate a day-by-day itinerary."
-            />
-          }
+          element={<Planner />}
         />
         <Route
           path="/itinerary"
-          element={
-            <PlaceholderPage
-              title="Generated Itinerary & Budget Breakdown"
-              stage="Coming in Stage 2"
-              description="View day-by-day activities, server-verified budget comparisons, and travel tips."
-            />
-          }
+          element={<ItineraryResult />}
         />
         <Route
           path="/assistant"
@@ -53,11 +45,7 @@ export default function App() {
           path="/my-trips"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                title="My Saved Trips Dashboard"
-                stage="Coming in Stage 3"
-                description="Review, manage, and delete your saved itineraries."
-              />
+              <MyTrips />
             </ProtectedRoute>
           }
         />
@@ -65,11 +53,7 @@ export default function App() {
           path="/trips/:id"
           element={
             <ProtectedRoute>
-              <PlaceholderPage
-                title="Saved Trip Details"
-                stage="Coming in Stage 3"
-                description="Inspect your saved trip itinerary and budget breakdown."
-              />
+              <TripDetailPage />
             </ProtectedRoute>
           }
         />
