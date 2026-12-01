@@ -91,14 +91,10 @@ export default function HomePage() {
       <section className="relative overflow-hidden border-b border-slate-200/80 bg-white">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:px-8">
           <div className="space-y-6 lg:col-span-7">
-            <Badge variant="brand">
-              <Sparkles className="h-3.5 w-3.5" />
-              Smart Personalized Tourism Platform
-            </Badge>
 
             <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-              Your journey.{" "}
-              <span className="text-brand-600">Your budget.</span>{" "}
+              Your journey.{" "}<br></br>
+              <span className="text-brand-600">Your budget.</span>{" "}<br></br>
               Your intelligent travel companion.
             </h1>
 
@@ -110,7 +106,6 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link to="/planner">
                 <Button variant="accent" size="lg">
-                  <Sparkles className="h-5 w-5" />
                   Plan My Trip
                 </Button>
               </Link>
