@@ -140,7 +140,14 @@ def parse_and_validate_itinerary(raw_payload, expected_days: int, default_destin
             "Confirm local transit timings and entry hours in advance.",
         ]
 
-    return {
+    raw_accommodations = data.get("accommodation_suggestions", [])
+    if not isinstance(raw_accommodations, list):
+        raw_accommodations = []
+    validated_accommodations = [
+        str(item).strip() for item in raw_accommodations if str(item).strip()
+    ]
+
+    result = {
         "destination": destination,
         "summary": summary,
         "days": validated_days,
@@ -150,3 +157,6 @@ def parse_and_validate_itinerary(raw_payload, expected_days: int, default_destin
         "travel_tips": validated_tips,
         "disclaimer": DISCLAIMER_TEXT,
     }
+    if validated_accommodations:
+        result["accommodation_suggestions"] = validated_accommodations
+    return result

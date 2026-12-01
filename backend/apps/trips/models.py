@@ -33,6 +33,15 @@ class Trip(models.Model):
         ("fallback", "Fallback"),
     ]
 
+    TRANSPORT_CHOICES = [
+        ("any", "Any"),
+        ("flight", "Flight"),
+        ("train", "Train"),
+        ("bus", "Bus"),
+        ("car", "Car / Cab"),
+        ("public_transit", "Public Transit"),
+    ]
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -45,13 +54,18 @@ class Trip(models.Model):
         blank=True,
         related_name="trips",
     )
+    starting_location = models.CharField(max_length=160, blank=True, default="")
     destination_text = models.CharField(max_length=160, blank=True)
     start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
     duration = models.PositiveSmallIntegerField()
     budget = models.DecimalField(max_digits=12, decimal_places=2)
     travelers = models.PositiveSmallIntegerField(default=1)
     interests = models.JSONField(default=list, blank=True)
     travel_style = models.CharField(max_length=20, choices=TRAVEL_STYLE_CHOICES, default="standard")
+    preferred_transport = models.CharField(
+        max_length=20, choices=TRANSPORT_CHOICES, default="any"
+    )
     accommodation_preference = models.CharField(
         max_length=20, choices=ACCOMMODATION_CHOICES, default="any"
     )

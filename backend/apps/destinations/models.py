@@ -8,10 +8,12 @@ class Destination(models.Model):
 
     CATEGORY_CHOICES = [
         ("beach", "Beach"),
+        ("mountain", "Mountain"),
         ("nature", "Nature"),
         ("history", "History"),
         ("culture", "Culture"),
         ("adventure", "Adventure"),
+        ("religious", "Religious"),
         ("food", "Food"),
         ("city", "City"),
         ("relaxation", "Relaxation"),
@@ -29,6 +31,7 @@ class Destination(models.Model):
     )
     best_season = models.CharField(max_length=120)
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES)
+    attractions = models.JSONField(default=list, blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     is_demo_data = models.BooleanField(default=True)

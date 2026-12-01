@@ -22,6 +22,7 @@ class DestinationSerializer(serializers.ModelSerializer):
             "estimated_budget",
             "best_season",
             "category",
+            "attractions",
             "latitude",
             "longitude",
             "is_demo_data",

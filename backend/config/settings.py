@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     "apps.destinations",
     "apps.trips",
     "apps.chat",
+    "apps.integrations",
+    "apps.businesses",
 ]
 
 MIDDLEWARE = [
@@ -87,7 +89,16 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "tripwise-local-cache",
+    }
+}
 
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
@@ -138,7 +149,21 @@ SPECTACULAR_SETTINGS = {
 
 # Gemini AI configuration
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+# External public service endpoints (no API keys required)
+WEATHER_API_BASE_URL = os.environ.get(
+    "WEATHER_API_BASE_URL", "https://api.open-meteo.com/v1"
+).strip().rstrip("/")
+GEOCODING_SERVICE_URL = os.environ.get(
+    "GEOCODING_SERVICE_URL", "https://nominatim.openstreetmap.org"
+).strip().rstrip("/")
+OVERPASS_API_URL = os.environ.get(
+    "OVERPASS_API_URL", "https://overpass-api.de/api/interpreter"
+).strip()
+EXCHANGE_RATE_API_URL = os.environ.get(
+    "EXCHANGE_RATE_API_URL", "https://api.frankfurter.app/latest"
+).strip()
 
 LOGGING = {
     "version": 1,
@@ -157,6 +182,7 @@ LOGGING = {
     "loggers": {
         "apps.trips": {"handlers": ["console"], "level": "INFO", "propagate": False},
         "apps.chat": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "apps.integrations": {"handlers": ["console"], "level": "INFO", "propagate": False},
         "config.exceptions": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },
 }

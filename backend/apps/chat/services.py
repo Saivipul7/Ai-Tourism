@@ -103,7 +103,7 @@ def generate_chat_response(
 
         client = genai.Client(
             api_key=settings.GEMINI_API_KEY,
-            http_options=types.HttpOptions(timeout=30000),
+            http_options=types.HttpOptions(timeout=30000, api_version="v1beta"),
         )
 
         history_lines = []

@@ -3,10 +3,12 @@ import { Loader2 } from "lucide-react";
 const VARIANTS = {
   primary:
     "bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-500 shadow-sm",
+  teal:
+    "bg-teal-600 text-white hover:bg-teal-700 focus:ring-teal-500 shadow-sm",
   accent:
     "bg-accent-500 text-white hover:bg-accent-600 focus:ring-accent-400 shadow-sm",
   secondary:
-    "bg-slate-900 text-white hover:bg-slate-800 focus:ring-slate-500 shadow-sm",
+    "bg-charcoal text-white hover:bg-slate-800 focus:ring-slate-500 shadow-sm",
   outline:
     "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:ring-brand-500",
   ghost:

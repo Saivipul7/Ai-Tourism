@@ -1,1 +1,1 @@
-// Stage 3: AI Travel Assistant chat components will live here
+export { default as ChatBubble } from "./ChatBubble";

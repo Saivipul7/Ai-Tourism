@@ -71,7 +71,7 @@ Interactive OpenAPI Docs (Swagger UI): `http://127.0.0.1:8000/api/docs/`
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | Google Gemini API key. Leave empty to use fallback planner. | `""` |
-| `GEMINI_MODEL` | Gemini model name. | `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Gemini model name. | `gemini-2.5-flash` |
 | `DJANGO_SECRET_KEY` | Django cryptographic secret key. | dev fallback key |
 | `DEBUG` | Enable debug mode (`True` / `False`). | `True` |
 | `ALLOWED_HOSTS` | Comma-separated hostnames. | `localhost,127.0.0.1` |
@@ -167,7 +167,7 @@ Interactive OpenAPI Docs (Swagger UI): `http://127.0.0.1:8000/api/docs/`
 
 ## Connecting the React Frontend
 
-- **Base URL:** `http://127.0.0.1:8000/api` (or `VITE_API_URL` in React `.env`)
+- **Base URL:** `http://127.0.0.1:8000/api` (or `VITE_API_BASE_URL` in React `.env`)
 - **CORS:** `CORS_ALLOWED_ORIGINS` already allows `http://localhost:5173` and `http://127.0.0.1:5173`.
 - **Auth Header:** `Authorization: Bearer <access_token>`
 
@@ -177,7 +177,7 @@ Interactive OpenAPI Docs (Swagger UI): `http://127.0.0.1:8000/api/docs/`
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api",
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api",
   headers: { "Content-Type": "application/json" },
 });
 

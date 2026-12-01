@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { fetchCurrentUser, loginUser, registerUser } from "../api/auth";
+import { fetchCurrentUser, loginUser, registerUser, updateCurrentUser } from "../api/auth";
 import {
   clearAuthStorage,
   getAccessToken,
@@ -67,16 +67,32 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const updateProfile = useCallback(async (payload) => {
+    const updated = await updateCurrentUser(payload);
+    setStoredUser(updated);
+    setUser(updated);
+    return updated;
+  }, []);
+
+  const role = useMemo(() => {
+    if (!user) return "guest";
+    if (user.is_superuser || user.is_staff || user.role === "admin") return "admin";
+    if (user.role === "business_owner") return "business_owner";
+    return "tourist";
+  }, [user]);
+
   const value = useMemo(
     () => ({
       user,
+      role,
       loading,
       isAuthenticated: Boolean(user),
       login,
       register,
       logout,
+      updateProfile,
     }),
-    [user, loading, login, register, logout]
+    [user, role, loading, login, register, logout, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

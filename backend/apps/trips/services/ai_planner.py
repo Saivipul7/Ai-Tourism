@@ -20,10 +20,24 @@ def _build_gemini_prompt(
     travel_style: str,
     accommodation_preference: str,
     start_date: str | None = None,
+    starting_location: str = "",
+    preferred_transport: str = "any",
+    weather_context: str = "",
 ) -> str:
     """Build a strict JSON-only prompt for Gemini itinerary generation."""
     interests_text = ", ".join(interests) if interests else "general sightseeing, local food, culture"
     start_info = f"Start date: {start_date}. " if start_date else ""
+    origin_info = f"- Starting location: {starting_location}\n" if starting_location else ""
+    transport_info = (
+        f"- Preferred transport: {preferred_transport}\n"
+        if preferred_transport and preferred_transport != "any"
+        else ""
+    )
+    weather_info = (
+        f"- Verified weather context: {weather_context} (tailor outdoor/indoor advice accordingly)\n"
+        if weather_context
+        else ""
+    )
     return (
         "You are TripWise AI, an expert travel planner. Return ONLY valid JSON (no markdown, no prose) "
         "matching this exact schema:\n"
@@ -61,18 +75,22 @@ def _build_gemini_prompt(
         '    "warning": null,\n'
         '    "cheaper_alternatives": []\n'
         "  },\n"
+        '  "accommodation_suggestions": ["string"],\n'
         '  "travel_tips": ["string"],\n'
         '  "disclaimer": "All costs are approximate estimates, not live prices."\n'
         "}\n\n"
         f"Trip requirements:\n"
+        f"{origin_info}"
         f"- Destination: {destination_name}\n"
         f"- Duration: exactly {duration} days\n"
         f"- Travelers: {travelers}\n"
         f"- Total Budget: {budget} INR (all costs in INR as approximate estimates, not live prices)\n"
         f"- Interests: {interests_text}\n"
         f"- Travel style: {travel_style}\n"
+        f"{transport_info}"
         f"- Accommodation preference: {accommodation_preference}\n"
-        f"- {start_info}Include morning, afternoon, and evening activities for each day."
+        f"{weather_info}"
+        f"- {start_info}Include morning, afternoon, and evening activities for each day. Do not invent live prices or guaranteed hotel availability."
     )
 
 
@@ -83,7 +101,7 @@ def _call_gemini_json(prompt: str) -> str:
 
     client = genai.Client(
         api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=30000),
+        http_options=types.HttpOptions(timeout=30000, api_version="v1beta"),
     )
     response = client.models.generate_content(
         model=settings.GEMINI_MODEL,
@@ -106,6 +124,9 @@ def generate_itinerary(
     accommodation_preference: str = "any",
     start_date: str | None = None,
     destination_obj=None,
+    starting_location: str = "",
+    preferred_transport: str = "any",
+    weather_context: str = "",
 ) -> tuple[dict, str]:
     """
     Generate a validated itinerary using Gemini AI, retrying once on malformed output,
@@ -127,6 +148,9 @@ def generate_itinerary(
             travel_style=travel_style,
             accommodation_preference=accommodation_preference,
             destination_obj=destination_obj,
+            starting_location=starting_location,
+            preferred_transport=preferred_transport,
+            weather_context=weather_context,
         )
         return itinerary, "fallback"
 
@@ -139,6 +163,9 @@ def generate_itinerary(
         travel_style=travel_style,
         accommodation_preference=accommodation_preference,
         start_date=start_date,
+        starting_location=starting_location,
+        preferred_transport=preferred_transport,
+        weather_context=weather_context,
     )
 
     last_error = None
@@ -174,5 +201,8 @@ def generate_itinerary(
         travel_style=travel_style,
         accommodation_preference=accommodation_preference,
         destination_obj=destination_obj,
+        starting_location=starting_location,
+        preferred_transport=preferred_transport,
+        weather_context=weather_context,
     )
     return itinerary, "fallback"

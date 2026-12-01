@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { Compass, Lock, Mail, User } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { getErrorMessage, getFieldErrors } from "../api/errors";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { getEffectiveRole, getRoleDashboardPath } from "../utils/roles";
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, isAuthenticated, role: currentRole } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState("tourist");
+  const [businessName, setBusinessName] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -22,9 +25,10 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState({});
 
   const from = location.state?.from;
-  const redirectTarget = from
-    ? `${from.pathname || "/"}${from.search || ""}`
-    : "/";
+
+  if (isAuthenticated) {
+    return <Navigate to={getRoleDashboardPath(currentRole)} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,9 +54,17 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
         password2,
+        role,
+        business_name: role === "business_owner" ? businessName.trim() : "",
       });
       showToast(`Account created! Welcome, ${user.username}.`, "success");
-      navigate(redirectTarget, { replace: true, state: from?.state });
+      const effectiveRole = getEffectiveRole(user);
+      const roleHome = getRoleDashboardPath(effectiveRole);
+      const requestedFrom = from?.pathname ? `${from.pathname}${from.search || ""}` : "";
+      navigate(
+        requestedFrom && requestedFrom !== "/" ? requestedFrom : roleHome,
+        { replace: true, state: from?.state }
+      );
     } catch (err) {
       setFieldErrors(getFieldErrors(err));
       setFormError(getErrorMessage(err, "Unable to create your account."));
@@ -84,6 +96,52 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <fieldset>
+            <legend className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Account type
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setRole("tourist")}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  role === "tourist"
+                    ? "border-brand-600 bg-brand-50 text-brand-800"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                }`}
+              >
+                Tourist / Traveller
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole("business_owner")}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  role === "business_owner"
+                    ? "border-teal-600 bg-teal-50 text-teal-800"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                }`}
+              >
+                Business Owner
+              </button>
+            </div>
+          </fieldset>
+
+          {role === "business_owner" && (
+            <div>
+              <label htmlFor="reg-biz" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Business / Organization Name <span className="font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                id="reg-biz"
+                type="text"
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                placeholder="e.g. Himalayan Heritage Stays"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+          )}
+
           <div>
             <label htmlFor="reg-username" className="mb-1.5 block text-xs font-semibold text-slate-700">
               Username

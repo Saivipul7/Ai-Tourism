@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Compass, Lock, User } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { getErrorMessage, getFieldErrors } from "../api/errors";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { getEffectiveRole, getRoleDashboardPath } from "../utils/roles";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, isAuthenticated, role } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -20,9 +21,10 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState({});
 
   const from = location.state?.from;
-  const redirectTarget = from
-    ? `${from.pathname || "/"}${from.search || ""}`
-    : "/";
+
+  if (isAuthenticated) {
+    return <Navigate to={getRoleDashboardPath(role)} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -36,9 +38,17 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
-      const user = await login({ username: username.trim(), password });
-      showToast(`Welcome back, ${user.username}!`, "success");
-      navigate(redirectTarget, { replace: true, state: from?.state });
+      const loggedInUser = await login({ username: username.trim(), password });
+      const userRole = getEffectiveRole(loggedInUser);
+      const roleHome = getRoleDashboardPath(userRole);
+      const requestedFrom = from?.pathname ? `${from.pathname}${from.search || ""}` : "";
+      const target =
+        requestedFrom && requestedFrom !== "/" && requestedFrom !== "/login"
+          ? requestedFrom
+          : roleHome;
+
+      showToast(`Welcome back, ${loggedInUser.username}!`, "success");
+      navigate(target, { replace: true, state: from?.state });
     } catch (err) {
       setFieldErrors(getFieldErrors(err));
       setFormError(getErrorMessage(err, "Invalid login credentials."));

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { deleteTrip, getTrip } from "../api/trips";
 import { getErrorMessage } from "../api/errors";
+import { fetchWeather, geocodePlace } from "../api/services";
+import { deleteTrip, getTrip } from "../api/trips";
+import MapView from "../components/destinations/MapView";
+import WeatherCard from "../components/external/WeatherCard";
+import { BudgetBreakdown, ItineraryView } from "../components/itinerary";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import ErrorState from "../components/ui/ErrorState";
 import Modal from "../components/ui/Modal";
-import { BudgetBreakdown, ItineraryView } from "../components/itinerary";
 import { useToast } from "../context/ToastContext";
 import { formatINR } from "../utils/formatters";
 
@@ -50,13 +53,48 @@ export default function TripDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [coords, setCoords] = useState(null);
+  const [weather, setWeather] = useState(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
 
   const loadTrip = useCallback(async () => {
     setLoading(true);
     setError("");
     setNotFound(false);
     try {
-      setTrip(await getTrip(id));
+      const data = await getTrip(id);
+      setTrip(data);
+      let lat = data.destination_detail?.latitude;
+      let lng = data.destination_detail?.longitude;
+      const destLabel = data.destination_detail?.name || data.destination_text;
+      if ((lat === null || lat === undefined) && destLabel) {
+        try {
+          const geo = await geocodePlace(destLabel);
+          const first = (geo.results || [])[0];
+          if (first) {
+            lat = first.latitude;
+            lng = first.longitude;
+          }
+        } catch {
+          lat = null;
+        }
+      }
+      if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
+        setCoords({ lat: Number(lat), lng: Number(lng) });
+      }
+      if (destLabel) {
+        setWeatherLoading(true);
+        fetchWeather({
+          lat,
+          lon: lng,
+          destination: destLabel,
+          startDate: data.start_date || undefined,
+          endDate: data.end_date || undefined,
+        })
+          .then((w) => setWeather(w))
+          .catch(() => setWeather(null))
+          .finally(() => setWeatherLoading(false));
+      }
     } catch (err) {
       const status = err?.response?.status;
       setNotFound(status === 403 || status === 404);
@@ -150,17 +188,17 @@ export default function TripDetailPage() {
             <Printer className="h-4 w-4" />
             Print
           </Button>
-          <span title="Coming soon">
-            <Button
-              variant="outline"
-              disabled
-              title="Coming soon"
-              aria-label="Ask Assistant about this trip. Coming soon"
-            >
-              <Sparkles className="h-4 w-4" />
-              Ask Assistant about this trip
-            </Button>
-          </span>
+          <Button
+            variant="outline"
+            onClick={() =>
+              navigate("/assistant", {
+                state: { itinerary, tripId: trip.id },
+              })
+            }
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            Ask Assistant about this trip
+          </Button>
           <Button variant="danger" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="h-4 w-4" />
             Delete
@@ -192,6 +230,23 @@ export default function TripDetailPage() {
             itinerary={itinerary}
             emptyMessage="No itinerary details were stored for this trip."
           />
+          <WeatherCard
+            weather={weather}
+            loading={weatherLoading}
+            title={`Weather Outlook for ${destination}`}
+          />
+          {coords && (
+            <div className="space-y-3">
+              <h2 className="text-lg font-bold text-charcoal">Destination Map</h2>
+              <MapView
+                latitude={coords.lat}
+                longitude={coords.lng}
+                name={destination}
+                subtitle="Saved trip destination"
+                zoom={11}
+              />
+            </div>
+          )}
         </div>
         <aside className="space-y-6 lg:col-span-4">
           <Card className="p-5 sm:p-6">

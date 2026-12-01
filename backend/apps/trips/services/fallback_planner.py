@@ -44,6 +44,25 @@ INTEREST_ACTIVITY_TEMPLATES = {
         ("Wellness or Scenic Lounge", "Enjoy a peaceful afternoon spa, yoga, or lakeside reading session.", 1200),
         ("Calm Evening Waterfront Walk", "Take a gentle twilight walk away from crowded hubs.", 150),
     ],
+    "mountains": [
+        ("Sunrise Ridge & Pine Trail", "Walk scenic high-elevation viewpoints and forest paths in crisp morning air.", 300),
+        ("Valley Pass & Cable Viewpoint", "Explore panoramic mountain overlooks and nearby hillside villages.", 850),
+        ("Hillside Market & Warm Tea", "Browse mountain woollens and unwind at a cozy ridge-view cafe.", 300),
+    ],
+    "religious": [
+        ("Morning Temple & Heritage Shrine", "Visit prominent sacred landmarks early for peaceful prayer and architecture.", 150),
+        ("Spiritual Heritage & Museum Walk", "Explore historic monasteries, ghats, or cultural heritage complexes.", 250),
+        ("Evening Aarti & Courtyard Walk", "Attend serene evening chants, lamps, or community gatherings.", 100),
+    ],
+}
+
+ACCOMMODATION_GUIDE = {
+    "hostel": "Shared dorms or private rooms in central backpacker hostels near transit hubs.",
+    "budget_hotel": "Clean 2-star to 3-star guesthouses and budget hotels in well-connected neighborhoods.",
+    "homestay": "Locally hosted family homestays or cottages offering regional meals and local tips.",
+    "hotel": "Comfortable mid-range 3-star to 4-star hotels near primary sightseeing zones.",
+    "resort": "Full-service resorts with leisure grounds, pool, or scenic retreat views.",
+    "any": "Mix of central boutique stays, guesthouses, or mid-range hotels based on your daily budget.",
 }
 
 DEFAULT_DAY_THEMES = [
@@ -64,6 +83,9 @@ def generate_fallback_itinerary(
     travel_style: str = "standard",
     accommodation_preference: str = "any",
     destination_obj=None,
+    starting_location: str = "",
+    preferred_transport: str = "any",
+    weather_context: str = "",
 ) -> dict:
     """
     Generate a deterministic, realistic day-by-day itinerary without calling an external LLM.
@@ -73,6 +95,8 @@ def generate_fallback_itinerary(
     if not chosen_interests:
         if destination_obj and destination_obj.category in INTEREST_ACTIVITY_TEMPLATES:
             chosen_interests = [destination_obj.category, "food", "culture"]
+        elif destination_obj and destination_obj.category == "mountain":
+            chosen_interests = ["mountains", "nature", "food"]
         else:
             chosen_interests = ["culture", "food", "nature"]
 
@@ -125,12 +149,31 @@ def generate_fallback_itinerary(
         if destination_obj and destination_obj.best_season
         else f"Check local seasonal conditions for {destination_name} before booking."
     )
+    origin_clause = f" starting from {starting_location}" if starting_location else ""
+    transport_tip = (
+        f"Preferred transport mode ({preferred_transport.replace('_', ' ')}): compare schedules and station/airport transfers ahead of time."
+        if preferred_transport and preferred_transport != "any"
+        else "Book key intercity transfers early for smoother schedules."
+    )
+    travel_tips = [
+        best_season_tip,
+        transport_tip,
+        "Keep digital and offline copies of your itinerary and local emergency contacts.",
+    ]
+    if weather_context:
+        travel_tips.append(f"Weather note: {weather_context}")
+
+    acc_guide = ACCOMMODATION_GUIDE.get(accommodation_preference, ACCOMMODATION_GUIDE["any"])
+    accommodation_suggestions = [
+        f"Preferred stay ({accommodation_preference.replace('_', ' ')}): {acc_guide}",
+        f"Look for stays in central or transit-friendly neighborhoods of {destination_name} to save local commute time.",
+    ]
 
     itinerary = {
         "destination": destination_name,
         "summary": (
             f"A {duration}-day {travel_style} itinerary for {travelers} traveler(s) to "
-            f"{destination_name}{region_note}, tailored around {', '.join(chosen_interests)}."
+            f"{destination_name}{region_note}{origin_clause}, tailored around {', '.join(chosen_interests)}."
         ),
         "days": days,
         "budget_breakdown": {
@@ -142,11 +185,8 @@ def generate_fallback_itinerary(
         },
         "estimated_total": 0.0,
         "budget_comparison": {},
-        "travel_tips": [
-            best_season_tip,
-            "Book key intercity transfers early for smoother schedules.",
-            "Keep digital and offline copies of your itinerary and local emergency contacts.",
-        ],
+        "accommodation_suggestions": accommodation_suggestions,
+        "travel_tips": travel_tips,
         "disclaimer": DISCLAIMER_TEXT,
     }
 

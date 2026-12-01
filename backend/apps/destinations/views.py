@@ -6,6 +6,7 @@ from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 
+from apps.accounts.permissions import IsAdminRole
 from .models import Destination
 from .serializers import DestinationSerializer
 
@@ -20,8 +21,10 @@ class DestinationViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         parameters=[
             OpenApiParameter(name="category", type=str, description="Filter by category"),
+            OpenApiParameter(name="region", type=str, description="Filter by state, region, or country"),
             OpenApiParameter(name="max_budget", type=float, description="Max daily per-person budget (INR)"),
             OpenApiParameter(name="search", type=str, description="Search by name, country, region, or description"),
+            OpenApiParameter(name="sort", type=str, description="Sort: name, budget_asc, budget_desc, newest"),
         ]
     )
     def list(self, request, *args, **kwargs):
@@ -30,11 +33,24 @@ class DestinationViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         category = self.request.query_params.get("category")
+        region = self.request.query_params.get("region")
         max_budget = self.request.query_params.get("max_budget")
         search = self.request.query_params.get("search")
+        sort = (self.request.query_params.get("sort") or "").strip().lower()
 
         if category and category.lower() != "all":
-            queryset = queryset.filter(category__iexact=category.strip())
+            cat_aliases = {
+                "mountains": "mountain",
+                "beaches": "beach",
+                "historical": "history",
+                "wildlife": "nature",
+            }
+            normalized_cat = cat_aliases.get(category.strip().lower(), category.strip().lower())
+            queryset = queryset.filter(category__iexact=normalized_cat)
+
+        if region and region.strip():
+            reg = region.strip()
+            queryset = queryset.filter(Q(region__icontains=reg) | Q(country__icontains=reg))
 
         if max_budget not in (None, ""):
             try:
@@ -54,4 +70,21 @@ class DestinationViewSet(viewsets.ReadOnlyModelViewSet):
                 | Q(description__icontains=term)
             )
 
+        sort_map = {
+            "name": "name",
+            "budget_asc": "estimated_budget",
+            "budget_desc": "-estimated_budget",
+            "newest": "-created_at",
+        }
+        if sort in sort_map:
+            queryset = queryset.order_by(sort_map[sort])
+
         return queryset
+
+
+class AdminDestinationViewSet(viewsets.ModelViewSet):
+    """Admin-only CRUD endpoint for managing destinations."""
+
+    queryset = Destination.objects.all().order_by("name")
+    serializer_class = DestinationSerializer
+    permission_classes = [IsAdminRole]

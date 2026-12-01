@@ -11,11 +11,13 @@ from .services.validators import ItineraryValidationError, parse_and_validate_it
 
 ALLOWED_INTERESTS = {
     "beaches",
+    "mountains",
     "food",
     "nature",
     "adventure",
     "history",
     "culture",
+    "religious",
     "shopping",
     "relaxation",
 }
@@ -24,11 +26,13 @@ ALLOWED_INTERESTS = {
 class TripGenerateSerializer(serializers.Serializer):
     """Validates user preferences for AI/fallback trip itinerary generation."""
 
+    starting_location = serializers.CharField(required=False, allow_blank=True, max_length=160, default="")
     destination = serializers.JSONField(required=False, allow_null=True)
     destination_id = serializers.IntegerField(required=False, allow_null=True)
     destination_text = serializers.CharField(required=False, allow_blank=True, max_length=160)
     start_date = serializers.DateField(required=False, allow_null=True)
-    duration = serializers.IntegerField(min_value=1, max_value=30)
+    end_date = serializers.DateField(required=False, allow_null=True)
+    duration = serializers.IntegerField(min_value=1, max_value=30, required=False)
     budget = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=1)
     travelers = serializers.IntegerField(min_value=1, max_value=20, default=1)
     interests = serializers.ListField(
@@ -40,10 +44,16 @@ class TripGenerateSerializer(serializers.Serializer):
         choices=[c[0] for c in Trip.TRAVEL_STYLE_CHOICES],
         default="standard",
     )
+    preferred_transport = serializers.ChoiceField(
+        choices=[c[0] for c in Trip.TRANSPORT_CHOICES],
+        default="any",
+        required=False,
+    )
     accommodation_preference = serializers.ChoiceField(
         choices=[c[0] for c in Trip.ACCOMMODATION_CHOICES],
         default="any",
     )
+    weather_context = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
     save = serializers.BooleanField(required=False, default=False)
 
     def validate_start_date(self, value):
@@ -95,6 +105,24 @@ class TripGenerateSerializer(serializers.Serializer):
                 {"destination": "Destination (ID or name) is required."}
             )
 
+        start_date = attrs.get("start_date")
+        end_date = attrs.get("end_date")
+        duration = attrs.get("duration")
+
+        if start_date and end_date:
+            if end_date < start_date:
+                raise serializers.ValidationError({"end_date": "End date cannot be before start date."})
+            computed_days = (end_date - start_date).days + 1
+            if computed_days < 1 or computed_days > 30:
+                raise serializers.ValidationError(
+                    {"end_date": "Trip duration between start and end date must be 1 to 30 days."}
+                )
+            if duration is None:
+                duration = computed_days
+        elif duration is None:
+            raise serializers.ValidationError({"duration": "Duration is required when end_date is not set."})
+
+        attrs["duration"] = duration
         attrs["destination_obj"] = dest_obj
         attrs["destination_name"] = dest_text
         return attrs
@@ -113,13 +141,16 @@ class TripSerializer(serializers.ModelSerializer):
             "id",
             "destination",
             "destination_detail",
+            "starting_location",
             "destination_text",
             "start_date",
+            "end_date",
             "duration",
             "budget",
             "travelers",
             "interests",
             "travel_style",
+            "preferred_transport",
             "accommodation_preference",
             "itinerary",
             "estimated_cost",

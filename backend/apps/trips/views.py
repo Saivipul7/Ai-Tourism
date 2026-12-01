@@ -29,13 +29,17 @@ class TripGenerateView(APIView):
 
         dest_obj = data["destination_obj"]
         dest_name = data["destination_name"]
+        starting_location = (data.get("starting_location") or "").strip()
         duration = data["duration"]
         budget = float(data["budget"])
         travelers = data["travelers"]
         interests = data["interests"]
         travel_style = data["travel_style"]
+        preferred_transport = data.get("preferred_transport", "any")
         accommodation = data["accommodation_preference"]
         start_date = data.get("start_date")
+        end_date = data.get("end_date")
+        weather_context = (data.get("weather_context") or "").strip()
 
         itinerary, generated_by = generate_itinerary(
             destination_name=dest_name,
@@ -47,6 +51,9 @@ class TripGenerateView(APIView):
             accommodation_preference=accommodation,
             start_date=start_date.isoformat() if start_date else None,
             destination_obj=dest_obj,
+            starting_location=starting_location,
+            preferred_transport=preferred_transport,
+            weather_context=weather_context,
         )
 
         response_payload = {
@@ -58,13 +65,16 @@ class TripGenerateView(APIView):
             trip = Trip.objects.create(
                 user=request.user,
                 destination=dest_obj,
+                starting_location=starting_location,
                 destination_text=dest_name,
                 start_date=start_date,
+                end_date=end_date,
                 duration=duration,
                 budget=budget,
                 travelers=travelers,
                 interests=interests,
                 travel_style=travel_style,
+                preferred_transport=preferred_transport,
                 accommodation_preference=accommodation,
                 itinerary=itinerary,
                 estimated_cost=itinerary["estimated_total"],
