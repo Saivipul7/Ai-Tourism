@@ -1,4 +1,5 @@
 import Card from "../ui/Card";
+import Badge from "../ui/Badge";
 import { formatINR } from "../../utils/formatters";
 
 export function formatCurrencyAmount(amountINR, currency = "INR", rate = 1) {
@@ -16,29 +17,45 @@ export function formatCurrencyAmount(amountINR, currency = "INR", rate = 1) {
 
 export default function BudgetBreakdown({
   breakdown,
+  detailedBreakdown = null,
   estimatedTotal,
+  perPersonEstimated = null,
+  costAssumptions = [],
   currency = "INR",
   exchangeRate = 1,
   rateUpdatedAt = null,
 }) {
-  const entries = [
-    ["Transportation", breakdown?.transportation || 0],
-    ["Accommodation", breakdown?.accommodation || 0],
-    ["Food", breakdown?.food || 0],
-    ["Activities", breakdown?.activities || 0],
-    ["Miscellaneous", breakdown?.miscellaneous || 0],
-  ];
+  const entries = detailedBreakdown
+    ? [
+        ["Outbound & return travel", detailedBreakdown.outbound_return_transport || 0],
+        ["Accommodation", detailedBreakdown.accommodation || 0],
+        ["Food & dining", detailedBreakdown.food || 0],
+        ["Local transport", detailedBreakdown.local_transport || 0],
+        ["Attractions & activities", detailedBreakdown.activities || 0],
+        ["Miscellaneous buffer", detailedBreakdown.miscellaneous || 0],
+      ]
+    : [
+        ["Transportation", breakdown?.transportation || 0],
+        ["Accommodation", breakdown?.accommodation || 0],
+        ["Food", breakdown?.food || 0],
+        ["Activities", breakdown?.activities || 0],
+        ["Miscellaneous", breakdown?.miscellaneous || 0],
+      ];
+
   const max = Math.max(...entries.map(([, value]) => Number(value)), 1);
 
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-charcoal">Budget breakdown</h2>
+          <h2 className="text-lg font-bold text-charcoal">
+            {detailedBreakdown ? "6-Category Cost Breakdown" : "Budget breakdown"}
+          </h2>
           <p className="mt-1 text-xs text-slate-500">
-            All amounts are approximate estimates, not live prices.
+            Transparent server-reconciled estimates, not live booking quotes.
           </p>
         </div>
+        <Badge variant="neutral">Estimated</Badge>
       </div>
 
       <div className="mt-5 space-y-4">
@@ -60,17 +77,40 @@ export default function BudgetBreakdown({
         ))}
       </div>
 
-      <div className="mt-6 flex items-end justify-between border-t border-slate-100 pt-5">
-        <span className="text-sm font-semibold text-slate-700">Estimated total (approx.)</span>
-        <span className="text-2xl font-extrabold text-charcoal">
-          {formatCurrencyAmount(estimatedTotal, currency, exchangeRate)}
-        </span>
+      <div className="mt-6 space-y-1 border-t border-slate-100 pt-5">
+        <div className="flex items-end justify-between">
+          <span className="text-sm font-semibold text-slate-700">Estimated total (group)</span>
+          <span className="text-2xl font-extrabold text-charcoal">
+            {formatCurrencyAmount(estimatedTotal, currency, exchangeRate)}
+          </span>
+        </div>
+        {perPersonEstimated !== null && perPersonEstimated !== undefined && (
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Estimated per person</span>
+            <span className="font-semibold text-charcoal">
+              {formatCurrencyAmount(perPersonEstimated, currency, exchangeRate)}
+            </span>
+          </div>
+        )}
       </div>
 
       {currency !== "INR" && rateUpdatedAt && (
         <p className="mt-2 text-xs text-slate-500">
           Converted from {formatINR(estimatedTotal)} via live rates (updated {rateUpdatedAt}).
         </p>
+      )}
+
+      {costAssumptions?.length > 0 && (
+        <details className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+          <summary className="cursor-pointer font-semibold text-charcoal">
+            View cost calculation assumptions
+          </summary>
+          <ul className="mt-2 space-y-1.5 pl-4 list-disc">
+            {costAssumptions.map((item, idx) => (
+              <li key={idx}>{item}</li>
+            ))}
+          </ul>
+        </details>
       )}
     </Card>
   );

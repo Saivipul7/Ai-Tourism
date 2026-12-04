@@ -80,7 +80,7 @@ export default function ProfilePage() {
           <p className="text-xs font-bold uppercase tracking-wider text-teal-700">Account</p>
           <h1 className="mt-1 text-3xl font-extrabold text-charcoal">Profile &amp; Preferences</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Manage your contact information and role access on TripWise AI.
+            Manage your contact information and role access on Dora — The Explorer.
           </p>
         </div>
         <Badge variant={role === "admin" ? "accent" : role === "business_owner" ? "teal" : "brand"}>

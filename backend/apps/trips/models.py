@@ -20,6 +20,9 @@ class Trip(models.Model):
     ]
 
     ACCOMMODATION_CHOICES = [
+        ("budget", "Budget"),
+        ("standard", "Standard"),
+        ("premium", "Premium"),
         ("hostel", "Hostel"),
         ("budget_hotel", "Budget Hotel"),
         ("hotel", "Hotel"),
@@ -35,11 +38,42 @@ class Trip(models.Model):
 
     TRANSPORT_CHOICES = [
         ("any", "Any"),
+        ("flexible", "Flexible"),
         ("flight", "Flight"),
         ("train", "Train"),
         ("bus", "Bus"),
         ("car", "Car / Cab"),
         ("public_transit", "Public Transit"),
+    ]
+
+    BUDGET_TYPE_CHOICES = [
+        ("group", "Entire Group"),
+        ("per_person", "Per Person"),
+    ]
+
+    TRAVEL_TYPE_CHOICES = [
+        ("solo", "Solo"),
+        ("couple", "Couple"),
+        ("family", "Family"),
+        ("friends", "Friends"),
+        ("business", "Business"),
+    ]
+
+    FOOD_PREFERENCE_CHOICES = [
+        ("any", "Any"),
+        ("vegetarian", "Vegetarian"),
+        ("vegan", "Vegan"),
+        ("non_vegetarian", "Non-Vegetarian"),
+        ("local", "Local Cuisine"),
+        ("budget_street", "Budget Street Food"),
+        ("halal", "Halal"),
+        ("jain", "Jain"),
+    ]
+
+    TRAVEL_PACE_CHOICES = [
+        ("relaxed", "Relaxed"),
+        ("balanced", "Balanced"),
+        ("packed", "Packed"),
     ]
 
     user = models.ForeignKey(
@@ -60,7 +94,11 @@ class Trip(models.Model):
     end_date = models.DateField(null=True, blank=True)
     duration = models.PositiveSmallIntegerField()
     budget = models.DecimalField(max_digits=12, decimal_places=2)
+    budget_type = models.CharField(max_length=16, choices=BUDGET_TYPE_CHOICES, default="group")
     travelers = models.PositiveSmallIntegerField(default=1)
+    adults = models.PositiveSmallIntegerField(default=1)
+    children = models.PositiveSmallIntegerField(default=0)
+    travel_type = models.CharField(max_length=20, choices=TRAVEL_TYPE_CHOICES, default="solo")
     interests = models.JSONField(default=list, blank=True)
     travel_style = models.CharField(max_length=20, choices=TRAVEL_STYLE_CHOICES, default="standard")
     preferred_transport = models.CharField(
@@ -68,6 +106,12 @@ class Trip(models.Model):
     )
     accommodation_preference = models.CharField(
         max_length=20, choices=ACCOMMODATION_CHOICES, default="any"
+    )
+    food_preference = models.CharField(
+        max_length=32, choices=FOOD_PREFERENCE_CHOICES, default="any"
+    )
+    travel_pace = models.CharField(
+        max_length=16, choices=TRAVEL_PACE_CHOICES, default="balanced"
     )
     itinerary = models.JSONField(default=dict, blank=True)
     estimated_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)

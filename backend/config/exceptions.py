@@ -35,7 +35,11 @@ def custom_exception_handler(exc, context):
 
     if isinstance(detail, dict):
         if "detail" in detail:
-            message = str(detail["detail"])
+            raw_detail = detail["detail"]
+            if isinstance(raw_detail, list) and raw_detail:
+                message = str(raw_detail[0])
+            else:
+                message = str(raw_detail)
         elif detail:
             first_key = next(iter(detail))
             first_val = detail[first_key]

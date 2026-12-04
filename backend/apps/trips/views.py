@@ -12,10 +12,7 @@ from .services.ai_planner import generate_itinerary
 
 
 class TripGenerateView(APIView):
-    """
-    Generate a personalized itinerary using Gemini AI with automatic deterministic fallback.
-    Public endpoint with strict rate throttling; optionally saves if authenticated and save=true.
-    """
+    
 
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -32,11 +29,17 @@ class TripGenerateView(APIView):
         starting_location = (data.get("starting_location") or "").strip()
         duration = data["duration"]
         budget = float(data["budget"])
+        budget_type = data.get("budget_type", "group")
         travelers = data["travelers"]
+        adults = data["adults"]
+        children = data["children"]
+        travel_type = data.get("travel_type", "solo")
         interests = data["interests"]
         travel_style = data["travel_style"]
         preferred_transport = data.get("preferred_transport", "any")
         accommodation = data["accommodation_preference"]
+        food_preference = data.get("food_preference", "any")
+        travel_pace = data.get("travel_pace", "balanced")
         start_date = data.get("start_date")
         end_date = data.get("end_date")
         weather_context = (data.get("weather_context") or "").strip()
@@ -50,10 +53,17 @@ class TripGenerateView(APIView):
             travel_style=travel_style,
             accommodation_preference=accommodation,
             start_date=start_date.isoformat() if start_date else None,
+            end_date=end_date.isoformat() if end_date else None,
             destination_obj=dest_obj,
             starting_location=starting_location,
             preferred_transport=preferred_transport,
             weather_context=weather_context,
+            adults=adults,
+            children=children,
+            budget_type=budget_type,
+            travel_type=travel_type,
+            food_preference=food_preference,
+            travel_pace=travel_pace,
         )
 
         response_payload = {
@@ -71,11 +81,17 @@ class TripGenerateView(APIView):
                 end_date=end_date,
                 duration=duration,
                 budget=budget,
+                budget_type=budget_type,
                 travelers=travelers,
+                adults=adults,
+                children=children,
+                travel_type=travel_type,
                 interests=interests,
                 travel_style=travel_style,
                 preferred_transport=preferred_transport,
                 accommodation_preference=accommodation,
+                food_preference=food_preference,
+                travel_pace=travel_pace,
                 itinerary=itinerary,
                 estimated_cost=itinerary["estimated_total"],
                 is_within_budget=itinerary["budget_comparison"]["within_budget"],
@@ -99,8 +115,8 @@ class TripListCreateView(generics.ListCreateAPIView):
         serializer.save(user=self.request.user)
 
 
-class TripDetailDeleteView(generics.RetrieveDestroyAPIView):
-    """Retrieve or delete a single trip owned by the authenticated user (404 otherwise)."""
+class TripDetailDeleteView(generics.RetrieveUpdateDestroyAPIView):
+    """Retrieve, update, or delete a single trip owned by the authenticated user (404 otherwise)."""
 
     serializer_class = TripSerializer
     permission_classes = [IsAuthenticated]

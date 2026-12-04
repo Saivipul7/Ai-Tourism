@@ -1,5 +1,6 @@
-import { Compass, Mail, MapPin } from "lucide-react";
+import { Mail, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
+import BrandLogo from "../ui/BrandLogo";
 
 export default function Footer() {
   return (
@@ -7,20 +8,12 @@ export default function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-5">
-            <Link
-              to="/"
-              className="flex items-center gap-2.5 text-lg font-extrabold text-charcoal"
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
-                <Compass className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span>
-                TripWise <span className="text-teal-600">AI</span>
-              </span>
+            <Link to="/" className="inline-flex items-center">
+              <BrandLogo size="md" />
             </Link>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-600">
-              Discover More. Travel Smarter. Personalized AI itineraries, real-time destination
-              weather, interactive OpenStreetMap navigation, and budget transparency.
+              Dora — The Explorer. Personalized AI itineraries, real-time destination weather,
+              interactive OpenStreetMap navigation, and budget transparency.
             </p>
           </div>
 
@@ -57,7 +50,7 @@ export default function Footer() {
             <ul className="mt-3 space-y-2.5 text-sm text-slate-600">
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-teal-600" aria-hidden="true" />
-                <span>support@tripwise-ai.local</span>
+                <span>support@dora-explorer.local</span>
               </li>
               <li className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
@@ -72,7 +65,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-2 border-t border-slate-100 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
-          <p>&copy; {new Date().getFullYear()} TripWise AI. Smart Personalized Tourism Platform.</p>
+          <p>&copy; {new Date().getFullYear()} Dora — The Explorer. Smart Personalized Tourism Platform.</p>
           <p>Built with Django REST Framework, React, Leaflet &amp; Gemini AI.</p>
         </div>
       </div>

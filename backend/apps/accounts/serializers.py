@@ -1,6 +1,6 @@
 """Serializers for user registration, login, profile, and admin user management."""
 
-from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
@@ -100,29 +100,47 @@ class RegisterSerializer(serializers.Serializer):
 
 
 class LoginSerializer(serializers.Serializer):
-    """Authenticates a user using either username or email."""
+    """Authenticates a user using either username or email (case-insensitive)."""
 
-    username = serializers.CharField(help_text="Username or email address")
+    username = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Username or email address",
+    )
+    email = serializers.EmailField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        identifier = attrs.get("username", "").strip()
+        identifier = (attrs.get("username") or attrs.get("email") or "").strip()
         password = attrs.get("password", "")
 
-        # Allow login with email or username
-        lookup_username = identifier
+        if not identifier:
+            raise serializers.ValidationError({"username": "Username or email is required."})
+
+        candidates = []
         if "@" in identifier:
-            user_obj = User.objects.filter(email__iexact=identifier).first()
+            candidates = list(User.objects.filter(email__iexact=identifier).order_by("id"))
+        else:
+            user_obj = User.objects.filter(username__iexact=identifier).first()
             if user_obj:
-                lookup_username = user_obj.username
+                candidates = [user_obj]
 
-        user = authenticate(username=lookup_username, password=password)
-        if not user:
+        matched_user = None
+        inactive_match = False
+        for candidate in candidates:
+            if candidate.check_password(password):
+                if not candidate.is_active:
+                    inactive_match = True
+                    continue
+                matched_user = candidate
+                break
+
+        if not matched_user:
+            if inactive_match:
+                raise serializers.ValidationError({"detail": "This account is inactive."})
             raise serializers.ValidationError({"detail": "Invalid credentials."})
-        if not user.is_active:
-            raise serializers.ValidationError({"detail": "This account is inactive."})
 
-        attrs["user"] = user
+        attrs["user"] = matched_user
         return attrs
 
 

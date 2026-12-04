@@ -19,6 +19,13 @@ import NearbyPlaces from "../components/external/NearbyPlaces";
 import WeatherCard from "../components/external/WeatherCard";
 import BudgetBreakdown from "../components/itinerary/BudgetBreakdown";
 import DayCard from "../components/itinerary/DayCard";
+import {
+  DataFreshnessBar,
+  RealPlacesCards,
+  TransportPlanCard,
+  extractItineraryMapMarkers,
+  recalculateItineraryTransportMode,
+} from "../components/itinerary/RealTripInsights";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
@@ -43,12 +50,28 @@ export default function ItineraryResult() {
   const { showToast } = useToast();
   const [saving, setSaving] = useState(false);
 
-  const itinerary = location.state?.itinerary || readStoredItinerary();
+  const [itinerary, setItinerary] = useState(
+    () => location.state?.itinerary || readStoredItinerary()
+  );
+  useEffect(() => {
+    if (location.state?.itinerary) {
+      setItinerary(location.state.itinerary);
+    }
+  }, [location.state?.itinerary]);
+
   const plannerValues = location.state?.plannerValues;
-  const initialCoords = location.state?.coords || null;
+  const backendDestCoords = itinerary?.trip_metadata?.destination_coords
+    ? {
+        lat: Number(itinerary.trip_metadata.destination_coords.latitude),
+        lng: Number(itinerary.trip_metadata.destination_coords.longitude),
+      }
+    : null;
+  const initialCoords = location.state?.coords || backendDestCoords || null;
 
   const [coords, setCoords] = useState(initialCoords);
-  const [weather, setWeather] = useState(null);
+  const [weather, setWeather] = useState(
+    itinerary?.weather_summary?.available ? itinerary.weather_summary : null
+  );
   const [weatherLoading, setWeatherLoading] = useState(false);
   const [nearbyMarkers, setNearbyMarkers] = useState([]);
   const [currency, setCurrency] = useState("INR");
@@ -59,14 +82,30 @@ export default function ItineraryResult() {
     coords: initialCoords,
   });
 
-  const storedValues = (() => {
+  const [storedValues, setStoredValues] = useState(() => {
     if (plannerValues) return plannerValues;
     try {
       return JSON.parse(sessionStorage.getItem("tripwise_planner_values"));
     } catch {
       return null;
     }
-  })();
+  });
+
+  const handleSelectTransportMode = (mode) => {
+    if (!itinerary) return;
+    const updated = recalculateItineraryTransportMode(itinerary, mode);
+    setItinerary(updated);
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    if (storedValues) {
+      const nextStored = { ...storedValues, preferredTransport: mode };
+      setStoredValues(nextStored);
+      sessionStorage.setItem("tripwise_planner_values", JSON.stringify(nextStored));
+    }
+    showToast(
+      `Switched to ${mode.toUpperCase()} — new estimated total ${formatINR(updated.estimated_total)}`,
+      "success"
+    );
+  };
 
   const loadExternalContext = useCallback(async () => {
     if (!itinerary?.destination) return;
@@ -100,14 +139,16 @@ export default function ItineraryResult() {
         setCoords(fallbackCoords);
       }
     } catch {
-      setWeather({
-        available: false,
-        reason: "Live weather could not be retrieved right now.",
-      });
+      if (!itinerary?.weather_summary?.available) {
+        setWeather({
+          available: false,
+          reason: "Live weather could not be retrieved right now.",
+        });
+      }
     } finally {
       setWeatherLoading(false);
     }
-  }, [itinerary?.destination, storedValues?.startDate, storedValues?.endDate]);
+  }, [itinerary?.destination, itinerary?.weather_summary?.available, storedValues?.startDate, storedValues?.endDate]);
 
   useEffect(() => {
     loadExternalContext();
@@ -162,7 +203,7 @@ export default function ItineraryResult() {
 
   const handleExportText = () => {
     const lines = [
-      `TripWise AI Itinerary: ${itinerary.destination}`,
+      `Dora — The Explorer Itinerary: ${itinerary.destination}`,
       itinerary.summary || "",
       "",
       `Estimated Total (Approx.): ${formatINR(itinerary.estimated_total)}`,
@@ -183,7 +224,7 @@ export default function ItineraryResult() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${(itinerary.destination || "tripwise-itinerary")
+    link.download = `${(itinerary.destination || "dora-itinerary")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")}-itinerary.txt`;
     link.click();
@@ -197,17 +238,24 @@ export default function ItineraryResult() {
       return;
     }
 
+    const meta = itinerary.trip_metadata || {};
     const payload = {
-      duration: Number(storedValues?.duration || itinerary.days?.length || 1),
+      duration: Number(storedValues?.duration || meta.duration || itinerary.days?.length || 1),
       budget: Number(
-        storedValues?.budget || comparison.user_budget || itinerary.estimated_total || 10000
+        storedValues?.budget || comparison.entered_budget || comparison.user_budget || itinerary.estimated_total || 10000
       ),
-      travelers: Number(storedValues?.travelers || 1),
-      interests: storedValues?.interests || [],
+      budget_type: storedValues?.budgetType || meta.budget_type || "group",
+      adults: Number(storedValues?.adults || meta.adults || 1),
+      children: Number(storedValues?.children ?? meta.children ?? 0),
+      travelers: Number(storedValues?.travelers || meta.travelers || 1),
+      travel_type: storedValues?.travelType || meta.travel_type || "solo",
+      interests: storedValues?.interests || meta.interests || [],
       travel_style: storedValues?.travelStyle || "standard",
-      preferred_transport: storedValues?.preferredTransport || "any",
-      accommodation_preference: storedValues?.accommodation || "any",
-      starting_location: storedValues?.startingLocation || "",
+      preferred_transport: storedValues?.preferredTransport || meta.preferred_transport || "any",
+      accommodation_preference: storedValues?.accommodation || meta.accommodation_preference || "any",
+      food_preference: storedValues?.foodPreference || meta.food_preference || "any",
+      travel_pace: storedValues?.travelPace || meta.travel_pace || "balanced",
+      starting_location: storedValues?.startingLocation || meta.starting_location || "",
       itinerary,
       estimated_cost: itinerary.estimated_total,
       is_within_budget: withinBudget,
@@ -283,10 +331,10 @@ export default function ItineraryResult() {
               ) : (
                 <Badge variant="neutral">Offline fallback planner</Badge>
               )}
-              {storedValues?.startingLocation && (
+              {(storedValues?.startingLocation || itinerary.trip_metadata?.starting_location) && (
                 <Badge variant="teal">
                   <MapPin className="h-3 w-3" />
-                  From {storedValues.startingLocation}
+                  From {storedValues?.startingLocation || itinerary.trip_metadata?.starting_location}
                 </Badge>
               )}
             </div>
@@ -303,14 +351,20 @@ export default function ItineraryResult() {
             </div>
             <div className="rounded-xl bg-canvas px-4 py-3 text-center">
               <p className="text-xs text-slate-500">Travelers</p>
-              <p className="mt-1 font-bold text-charcoal">{storedValues?.travelers || "-"}</p>
+              <p className="mt-1 font-bold text-charcoal">
+                {itinerary.trip_metadata
+                  ? `${itinerary.trip_metadata.adults}A${itinerary.trip_metadata.children ? ` + ${itinerary.trip_metadata.children}C` : ""}`
+                  : storedValues?.travelers || "-"}
+              </p>
             </div>
-            {storedValues?.startDate && (
+            {(storedValues?.startDate || itinerary.trip_metadata?.start_date) && (
               <div className="rounded-xl bg-canvas px-4 py-3 text-center">
                 <p className="text-xs text-slate-500">Dates</p>
                 <p className="mt-1 font-bold text-charcoal">
-                  {storedValues.startDate}
-                  {storedValues.endDate ? ` → ${storedValues.endDate}` : ""}
+                  {storedValues?.startDate || itinerary.trip_metadata?.start_date}
+                  {(storedValues?.endDate || itinerary.trip_metadata?.end_date)
+                    ? ` → ${storedValues?.endDate || itinerary.trip_metadata?.end_date}`
+                    : ""}
                 </p>
               </div>
             )}
@@ -318,10 +372,22 @@ export default function ItineraryResult() {
         </div>
       </header>
 
+      <DataFreshnessBar itinerary={itinerary} />
+
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
+          <TransportPlanCard
+            transportPlan={itinerary.transport_plan}
+            onSelectMode={handleSelectTransportMode}
+          />
+
           {(itinerary.days || []).map((day, idx) => (
-            <DayCard key={day.day} day={day} defaultExpanded={idx < 2} />
+            <DayCard
+              key={day.day}
+              day={day}
+              dayExpense={(itinerary.day_wise_expenses || []).find((e) => e.day === day.day) || null}
+              defaultExpanded={idx < 2}
+            />
           ))}
 
           <WeatherCard
@@ -338,8 +404,8 @@ export default function ItineraryResult() {
                 latitude={coords.lat}
                 longitude={coords.lng}
                 name={itinerary.destination}
-                subtitle="Planned destination"
-                markers={nearbyMarkers}
+                subtitle="Planned destination & itinerary stops"
+                markers={[...extractItineraryMapMarkers(itinerary), ...nearbyMarkers]}
                 zoom={12}
               />
             </div>
@@ -380,7 +446,10 @@ export default function ItineraryResult() {
 
           <BudgetBreakdown
             breakdown={itinerary.budget_breakdown}
+            detailedBreakdown={itinerary.detailed_budget_breakdown}
             estimatedTotal={itinerary.estimated_total}
+            perPersonEstimated={comparison.per_person_estimated}
+            costAssumptions={itinerary.cost_assumptions}
             currency={currency}
             exchangeRate={activeRate}
             rateUpdatedAt={fxInfo?.date}
@@ -389,33 +458,55 @@ export default function ItineraryResult() {
           <Card className={`p-5 sm:p-6 ${withinBudget ? "border-brand-200" : "border-amber-300"}`}>
             <div className={`rounded-xl p-4 ${withinBudget ? "bg-brand-50" : "bg-amber-50"}`}>
               <Badge variant={withinBudget ? "brand" : "warning"}>
-                {withinBudget ? "Within budget" : "Over budget"}
+                {comparison.feasibility_status === "tight"
+                  ? "Budget tight"
+                  : withinBudget
+                  ? "Feasible within budget"
+                  : "Insufficient budget"}
               </Badge>
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <p className="text-slate-500">Your budget</p>
+                  <p className="text-slate-500">Group budget</p>
                   <p className="mt-1 font-bold text-charcoal">
                     {formatINR(comparison.user_budget)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Difference</p>
+                  <p className="text-slate-500">
+                    {withinBudget ? "Remaining buffer" : "Shortfall"}
+                  </p>
                   <p
                     className={`mt-1 font-bold ${
                       withinBudget ? "text-brand-700" : "text-amber-800"
                     }`}
                   >
-                    {formatINR(comparison.difference)}
+                    {formatINR(Math.abs(comparison.difference || 0))}
                   </p>
                 </div>
+                {comparison.per_person_budget != null && (
+                  <>
+                    <div>
+                      <p className="text-slate-500">Per person budget</p>
+                      <p className="mt-1 font-semibold text-charcoal">
+                        {formatINR(comparison.per_person_budget)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Per person est.</p>
+                      <p className="mt-1 font-semibold text-charcoal">
+                        {formatINR(comparison.per_person_estimated)}
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
               {comparison.warning && (
                 <p className="mt-3 text-sm leading-relaxed text-amber-900">{comparison.warning}</p>
               )}
             </div>
-            {!withinBudget && comparison.cheaper_alternatives?.length > 0 && (
+            {comparison.cheaper_alternatives?.length > 0 && (
               <div className="mt-5">
-                <h3 className="text-sm font-bold text-charcoal">Cheaper alternatives</h3>
+                <h3 className="text-sm font-bold text-charcoal">Actionable cost-saving options</h3>
                 <ul className="mt-2 space-y-2">
                   {comparison.cheaper_alternatives.map((alternative, index) => (
                     <li key={index} className="flex gap-2 text-sm leading-relaxed text-slate-600">
@@ -427,6 +518,8 @@ export default function ItineraryResult() {
               </div>
             )}
           </Card>
+
+          <RealPlacesCards itinerary={itinerary} />
 
           {itinerary.accommodation_suggestions?.length > 0 && (
             <Card className="p-5 sm:p-6">

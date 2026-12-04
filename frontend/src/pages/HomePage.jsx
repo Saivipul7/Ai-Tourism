@@ -193,12 +193,26 @@ export default function HomePage() {
           <div className="max-w-3xl space-y-6">
     
 
+            <div className="inline-flex items-center gap-3 rounded-2xl border border-white/20 bg-white/10 px-3.5 py-2 backdrop-blur-sm">
+              <img
+                src="https://media.craiyon.com/2025-04-15/zWdr9HN_RoelgNCpJmLQVg.webp"
+                alt="Dora — The Explorer logo"
+                className="h-9 w-9 rounded-xl object-cover shadow-sm"
+              />
+              <div>
+                <p className="text-sm font-extrabold leading-tight text-white">Dora</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-200">
+                  The Explorer
+                </p>
+              </div>
+            </div>
+
             <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
               Discover More. Travel Smarter.
             </h1>
 
             <p className="max-w-2xl text-base leading-relaxed text-slate-100 sm:text-lg">
-              TripWise AI turns your budget, dates, and travel interests into structured day-by-day
+              Dora — The Explorer turns your budget, dates, and travel interests into structured day-by-day
               itineraries—complete with live destination weather, OpenStreetMap discovery, and
               conversational AI refinements.
             </p>
@@ -334,7 +348,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* How TripWise AI Works */}
+      {/* How Dora Works */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="mb-8">
           <p className="text-xs font-bold uppercase tracking-wider text-teal-700">How it works</p>
@@ -369,7 +383,7 @@ export default function HomePage() {
             <div className="space-y-6 lg:col-span-6">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
-                  Why TripWise AI
+                  Why Dora — The Explorer
                 </p>
                 <h2 className="mt-1 text-2xl font-bold text-charcoal sm:text-3xl">
                   Built for real-world travel clarity

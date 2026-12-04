@@ -1,6 +1,9 @@
 """Authentication views: register, login, token refresh, profile, and admin user management."""
 
 from django.contrib.auth import get_user_model
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -34,6 +37,7 @@ class RegisterView(generics.CreateAPIView):
     """Register a new user and return user info with JWT tokens."""
 
     serializer_class = RegisterSerializer
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def create(self, request, *args, **kwargs):
@@ -53,6 +57,7 @@ class RegisterView(generics.CreateAPIView):
 class LoginView(APIView):
     """Authenticate with username or email and return JWT tokens."""
 
+    authentication_classes = []
     permission_classes = [AllowAny]
     serializer_class = LoginSerializer
 
@@ -73,7 +78,19 @@ class LoginView(APIView):
 class RefreshView(TokenRefreshView):
     """Exchange a valid refresh token for a new access token."""
 
+    authentication_classes = []
     permission_classes = [AllowAny]
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class CsrfTokenView(APIView):
+    """Issue a Django CSRF cookie and return the CSRF token for browser clients."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"csrfToken": get_token(request)}, status=status.HTTP_200_OK)
 
 
 class MeView(APIView):

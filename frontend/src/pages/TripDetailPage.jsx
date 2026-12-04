@@ -3,10 +3,18 @@ import { ArrowLeft, Printer, Sparkles, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getErrorMessage } from "../api/errors";
 import { fetchWeather, geocodePlace } from "../api/services";
-import { deleteTrip, getTrip } from "../api/trips";
+import { deleteTrip, getTrip, updateTrip } from "../api/trips";
 import MapView from "../components/destinations/MapView";
 import WeatherCard from "../components/external/WeatherCard";
-import { BudgetBreakdown, ItineraryView } from "../components/itinerary";
+import {
+  BudgetBreakdown,
+  DataFreshnessBar,
+  ItineraryView,
+  RealPlacesCards,
+  TransportPlanCard,
+  extractItineraryMapMarkers,
+  recalculateItineraryTransportMode,
+} from "../components/itinerary";
 import Badge from "../components/ui/Badge";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
@@ -127,6 +135,32 @@ export default function TripDetailPage() {
     }
   };
 
+  const handleSelectTransportMode = async (mode) => {
+    if (!trip?.itinerary) return;
+    const updatedItinerary = recalculateItineraryTransportMode(trip.itinerary, mode);
+    const prevTrip = trip;
+    setTrip((curr) => ({
+      ...curr,
+      preferred_transport: mode,
+      itinerary: updatedItinerary,
+      estimated_cost: updatedItinerary.estimated_total,
+      is_within_budget: Boolean(updatedItinerary.budget_comparison?.within_budget),
+    }));
+    try {
+      const saved = await updateTrip(trip.id, {
+        preferred_transport: mode,
+        itinerary: updatedItinerary,
+        estimated_cost: updatedItinerary.estimated_total,
+        is_within_budget: Boolean(updatedItinerary.budget_comparison?.within_budget),
+      });
+      setTrip(saved);
+      showToast(`Updated travel mode to ${mode.toUpperCase()}`, "success");
+    } catch (err) {
+      setTrip(prevTrip);
+      showToast(getErrorMessage(err, "Could not update travel mode."), "error");
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -159,20 +193,31 @@ export default function TripDetailPage() {
   const destination =
     trip.destination_detail?.name || trip.destination_text || "Saved trip";
   const preferences = [
+    ...(trip.starting_location ? [["Starting location", trip.starting_location]] : []),
     ["Destination", destination],
     ...(trip.start_date
       ? [["Dates", formatTripDates(trip.start_date, trip.duration)]]
       : []),
     ["Duration", `${trip.duration} days`],
-    ["Travelers", trip.travelers],
-    ["Budget", formatINR(trip.budget)],
+    [
+      "Travelers",
+      trip.adults
+        ? `${trip.adults} adult(s)${trip.children ? `, ${trip.children} child(ren)` : ""} (${formatPreference(trip.travel_type)})`
+        : trip.travelers,
+    ],
+    [
+      "Budget",
+      `${formatINR(trip.budget)}${trip.budget_type === "per_person" ? " (Per Person)" : " (Group)"}`,
+    ],
     [
       "Interests",
       Array.isArray(trip.interests) && trip.interests.length
         ? trip.interests.map(formatPreference).join(", ")
         : "Not specified",
     ],
-    ["Travel style", formatPreference(trip.travel_style)],
+    ["Pace & style", `${formatPreference(trip.travel_pace || "balanced")} • ${formatPreference(trip.travel_style)}`],
+    ["Food preference", formatPreference(trip.food_preference || "any")],
+    ["Transport", formatPreference(trip.preferred_transport || "any")],
     ["Accommodation", formatPreference(trip.accommodation_preference)],
   ];
 
@@ -224,8 +269,14 @@ export default function TripDetailPage() {
         </div>
       </header>
 
+      <DataFreshnessBar itinerary={itinerary} />
+
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
+          <TransportPlanCard
+            transportPlan={itinerary.transport_plan}
+            onSelectMode={handleSelectTransportMode}
+          />
           <ItineraryView
             itinerary={itinerary}
             emptyMessage="No itinerary details were stored for this trip."
@@ -242,7 +293,8 @@ export default function TripDetailPage() {
                 latitude={coords.lat}
                 longitude={coords.lng}
                 name={destination}
-                subtitle="Saved trip destination"
+                subtitle="Saved trip destination & planned stops"
+                markers={extractItineraryMapMarkers(itinerary)}
                 zoom={11}
               />
             </div>
@@ -263,7 +315,10 @@ export default function TripDetailPage() {
 
           <BudgetBreakdown
             breakdown={itinerary.budget_breakdown || {}}
+            detailedBreakdown={itinerary.detailed_budget_breakdown}
             estimatedTotal={trip.estimated_cost}
+            perPersonEstimated={itinerary.budget_comparison?.per_person_estimated}
+            costAssumptions={itinerary.cost_assumptions}
           />
           <Card className="p-5 sm:p-6">
             <Badge variant={trip.is_within_budget ? "brand" : "warning"}>
@@ -271,15 +326,24 @@ export default function TripDetailPage() {
             </Badge>
             <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <div>
-                <p className="text-slate-500">User budget</p>
-                <p className="mt-1 font-bold text-slate-900">{formatINR(trip.budget)}</p>
+                <p className="text-slate-500">Group budget</p>
+                <p className="mt-1 font-bold text-slate-900">
+                  {formatINR(itinerary.budget_comparison?.user_budget || trip.budget)}
+                </p>
               </div>
               <div>
                 <p className="text-slate-500">Estimated cost (approx.)</p>
                 <p className="mt-1 font-bold text-slate-900">{formatINR(trip.estimated_cost)}</p>
               </div>
             </div>
+            {itinerary.budget_comparison?.warning && (
+              <p className="mt-3 text-xs leading-relaxed text-amber-800">
+                {itinerary.budget_comparison.warning}
+              </p>
+            )}
           </Card>
+
+          <RealPlacesCards itinerary={itinerary} />
         </aside>
       </div>
 

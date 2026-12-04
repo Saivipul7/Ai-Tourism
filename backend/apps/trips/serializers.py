@@ -18,8 +18,13 @@ ALLOWED_INTERESTS = {
     "history",
     "culture",
     "religious",
+    "temples",
     "shopping",
     "relaxation",
+    "nightlife",
+    "heritage",
+    "parks",
+    "lakes",
 }
 
 
@@ -34,7 +39,20 @@ class TripGenerateSerializer(serializers.Serializer):
     end_date = serializers.DateField(required=False, allow_null=True)
     duration = serializers.IntegerField(min_value=1, max_value=30, required=False)
     budget = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=1)
-    travelers = serializers.IntegerField(min_value=1, max_value=20, default=1)
+    budget_type = serializers.ChoiceField(
+        choices=[c[0] for c in Trip.BUDGET_TYPE_CHOICES],
+        default="group",
+        required=False,
+    )
+    travelers = serializers.IntegerField(min_value=1, max_value=20, required=False, default=1)
+    adults = serializers.IntegerField(min_value=0, max_value=20, required=False, default=None, allow_null=True)
+    children = serializers.IntegerField(min_value=0, max_value=15, required=False, default=0)
+    travel_type = serializers.ChoiceField(
+        choices=[c[0] for c in Trip.TRAVEL_TYPE_CHOICES],
+        required=False,
+        default=None,
+        allow_null=True,
+    )
     interests = serializers.ListField(
         child=serializers.CharField(max_length=32),
         required=False,
@@ -52,6 +70,16 @@ class TripGenerateSerializer(serializers.Serializer):
     accommodation_preference = serializers.ChoiceField(
         choices=[c[0] for c in Trip.ACCOMMODATION_CHOICES],
         default="any",
+    )
+    food_preference = serializers.ChoiceField(
+        choices=[c[0] for c in Trip.FOOD_PREFERENCE_CHOICES],
+        default="any",
+        required=False,
+    )
+    travel_pace = serializers.ChoiceField(
+        choices=[c[0] for c in Trip.TRAVEL_PACE_CHOICES],
+        default="balanced",
+        required=False,
     )
     weather_context = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
     save = serializers.BooleanField(required=False, default=False)
@@ -104,6 +132,8 @@ class TripGenerateSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"destination": "Destination (ID or name) is required."}
             )
+        else:
+            dest_obj = Destination.objects.filter(name__iexact=dest_text).first()
 
         start_date = attrs.get("start_date")
         end_date = attrs.get("end_date")
@@ -125,6 +155,35 @@ class TripGenerateSerializer(serializers.Serializer):
         attrs["duration"] = duration
         attrs["destination_obj"] = dest_obj
         attrs["destination_name"] = dest_text
+
+        raw_adults = attrs.get("adults")
+        children = int(attrs.get("children") or 0)
+        raw_travelers = int(attrs.get("travelers") or 1)
+        if raw_adults is None:
+            adults = max(1, raw_travelers - children) if raw_travelers > children else raw_travelers
+            travelers = raw_travelers
+        else:
+            adults = int(raw_adults)
+            travelers = adults + children
+            if adults < 1:
+                raise serializers.ValidationError({"adults": "At least 1 adult traveler is required."})
+            if travelers < 1 or travelers > 20:
+                raise serializers.ValidationError({"adults": "Total travelers (adults + children) must be 1 to 20."})
+
+        attrs["adults"] = adults
+        attrs["children"] = children
+        attrs["travelers"] = travelers
+
+        if not attrs.get("travel_type"):
+            if travelers == 1:
+                attrs["travel_type"] = "solo"
+            elif children > 0:
+                attrs["travel_type"] = "family"
+            elif travelers == 2:
+                attrs["travel_type"] = "couple"
+            else:
+                attrs["travel_type"] = "friends"
+
         return attrs
 
 
@@ -147,11 +206,17 @@ class TripSerializer(serializers.ModelSerializer):
             "end_date",
             "duration",
             "budget",
+            "budget_type",
             "travelers",
+            "adults",
+            "children",
+            "travel_type",
             "interests",
             "travel_style",
             "preferred_transport",
             "accommodation_preference",
+            "food_preference",
+            "travel_pace",
             "itinerary",
             "estimated_cost",
             "is_within_budget",
@@ -191,19 +256,24 @@ class TripSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate(self, attrs):
-        dest = attrs.get("destination")
-        dest_text = (attrs.get("destination_text") or "").strip()
+        dest = attrs.get("destination", self.instance.destination if self.instance else None)
+        raw_dest_text = (
+            attrs.get("destination_text")
+            if "destination_text" in attrs
+            else (self.instance.destination_text if self.instance else "")
+        )
+        dest_text = (raw_dest_text or "").strip()
         if not dest and not dest_text:
             raise serializers.ValidationError(
                 {"destination": "Provide either a destination ID or destination_text."}
             )
-        if dest and not dest_text:
+        if dest and not dest_text and (not self.instance or "destination" in attrs):
             attrs["destination_text"] = dest.name
 
         itinerary = attrs.get("itinerary")
         if itinerary:
-            duration = attrs.get("duration")
-            dest_name = attrs.get("destination_text") or (dest.name if dest else "Trip")
+            duration = attrs.get("duration") or (self.instance.duration if self.instance else None)
+            dest_name = dest_text or (dest.name if dest else "Trip")
             try:
                 parse_and_validate_itinerary(itinerary, duration, dest_name)
             except ItineraryValidationError as exc:

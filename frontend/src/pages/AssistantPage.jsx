@@ -248,7 +248,7 @@ export default function AssistantPage() {
                 <Bot className="h-6 w-6" aria-hidden="true" />
               </span>
               <h2 className="mt-3 text-lg font-bold text-charcoal">
-                How can TripWise AI help with your trip?
+                How can Dora help with your trip?
               </h2>
               <p className="mt-1 max-w-md text-sm text-slate-500">
                 Try one of these starter prompts or type your own travel question below.

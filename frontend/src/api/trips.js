@@ -20,6 +20,11 @@ export async function getTrip(id) {
   return data;
 }
 
+export async function updateTrip(id, payload) {
+  const { data } = await client.patch(`/trips/${id}/`, payload);
+  return data;
+}
+
 export async function deleteTrip(id) {
   await client.delete(`/trips/${id}/`);
 }

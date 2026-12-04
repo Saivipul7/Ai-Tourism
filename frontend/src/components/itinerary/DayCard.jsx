@@ -3,8 +3,9 @@ import { ChevronDown, ChevronUp, Utensils } from "lucide-react";
 import Card from "../ui/Card";
 import Badge from "../ui/Badge";
 import ActivityItem from "./ActivityItem";
+import { formatINR } from "../../utils/formatters";
 
-export default function DayCard({ day, defaultExpanded = true }) {
+export default function DayCard({ day, dayExpense = null, defaultExpanded = true }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const timeSlots = ["morning", "afternoon", "evening"];
   const activities = Array.isArray(day.activities) ? day.activities : [];
@@ -24,7 +25,8 @@ export default function DayCard({ day, defaultExpanded = true }) {
           <div>
             <h2 className="text-base font-bold text-charcoal sm:text-lg">{day.title}</h2>
             <p className="text-xs text-slate-500">
-              {activities.length} planned {activities.length === 1 ? "activity" : "activities"}
+              {activities.length} planned {activities.length === 1 ? "stop" : "stops"}
+              {dayExpense?.day_total ? ` • Day est. ${formatINR(dayExpense.day_total)}` : ""}
             </p>
           </div>
         </div>

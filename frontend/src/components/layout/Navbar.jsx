@@ -3,14 +3,12 @@ import {
   BookmarkCheck,
   Building2,
   ChevronDown,
-  Compass,
   LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
   MessageSquare,
   Plus,
-  ShieldCheck,
   Sparkles,
   User,
   Users,
@@ -21,6 +19,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { getRoleDashboardPath, ROLE_LABELS } from "../../utils/roles";
 import Badge from "../ui/Badge";
+import BrandLogo from "../ui/BrandLogo";
 import Button from "../ui/Button";
 
 function navLinkClass({ isActive }) {
@@ -94,40 +93,19 @@ export default function Navbar() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           to={brandTarget}
-          className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-charcoal"
+          className="flex shrink-0 items-center gap-2.5"
         >
-          <span
-            className={`flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm ${
-              role === "admin"
-                ? "bg-charcoal"
-                : role === "business_owner"
-                ? "bg-teal-600"
-                : "bg-brand-600"
-            }`}
-          >
-            {role === "admin" ? (
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            ) : role === "business_owner" ? (
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Compass className="h-5 w-5" aria-hidden="true" />
-            )}
-          </span>
-          <span className="flex items-center gap-2">
-            <span>
-              TripWise <span className="text-teal-600">AI</span>
-            </span>
-            {role === "admin" && (
-              <Badge variant="accent" className="hidden sm:inline-flex">
-                Admin Console
-              </Badge>
-            )}
-            {role === "business_owner" && (
-              <Badge variant="teal" className="hidden sm:inline-flex">
-                Business Portal
-              </Badge>
-            )}
-          </span>
+          <BrandLogo size="md" />
+          {role === "admin" && (
+            <Badge variant="accent" className="hidden sm:inline-flex">
+              Admin Console
+            </Badge>
+          )}
+          {role === "business_owner" && (
+            <Badge variant="teal" className="hidden sm:inline-flex">
+              Business Portal
+            </Badge>
+          )}
         </Link>
 
         {/* Desktop navigation — adapted per role */}

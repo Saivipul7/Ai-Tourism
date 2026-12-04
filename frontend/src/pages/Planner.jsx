@@ -25,29 +25,62 @@ const INTERESTS = [
   "mountains",
   "nature",
   "history",
+  "heritage",
   "culture",
-  "adventure",
+  "temples",
   "religious",
+  "adventure",
   "food",
   "shopping",
+  "nightlife",
+  "parks",
+  "lakes",
   "relaxation",
 ];
 const TRAVEL_STYLES = ["budget", "standard", "luxury", "backpacker", "family", "relaxed", "adventure"];
-const ACCOMMODATIONS = ["any", "hostel", "budget_hotel", "homestay", "hotel", "resort"];
+const ACCOMMODATIONS = [
+  { value: "any", label: "Smart Match (Based on your budget)" },
+  { value: "budget", label: "Budget (Hostels / 1-2 Star)" },
+  { value: "standard", label: "Standard (Mid-Range Hotels)" },
+  { value: "premium", label: "Premium (4-5 Star / Resorts)" },
+  { value: "hostel", label: "Hostel / Dorms" },
+  { value: "homestay", label: "Homestay / Cottage" },
+];
 const TRANSPORTS = [
-  { value: "any", label: "Any / Flexible" },
-  { value: "flight", label: "Flight" },
+  { value: "flexible", label: "Flexible (Budget-Aware)" },
   { value: "train", label: "Train" },
   { value: "bus", label: "Bus" },
   { value: "car", label: "Car / Cab" },
-  { value: "public_transit", label: "Public Transit" },
+  { value: "flight", label: "Flight" },
+];
+const TRAVEL_TYPES = [
+  { value: "solo", label: "Solo" },
+  { value: "couple", label: "Couple" },
+  { value: "family", label: "Family" },
+  { value: "friends", label: "Friends" },
+  { value: "business", label: "Business" },
+];
+const FOOD_PREFERENCES = [
+  { value: "any", label: "Any / Mixed Cuisine" },
+  { value: "vegetarian", label: "Vegetarian" },
+  { value: "vegan", label: "Vegan" },
+  { value: "non_vegetarian", label: "Non-Vegetarian" },
+  { value: "local", label: "Local Regional Specialties" },
+  { value: "budget_street", label: "Budget / Street Food" },
+  { value: "jain", label: "Jain" },
+  { value: "halal", label: "Halal" },
+];
+const TRAVEL_PACES = [
+  { value: "relaxed", label: "Relaxed (~2 stops/day)" },
+  { value: "balanced", label: "Balanced (~3 stops/day)" },
+  { value: "packed", label: "Packed (~4 stops/day)" },
 ];
 const STORAGE_KEY = "tripwise_planner_values";
 
 const STEPS = [
   { id: 1, title: "Destination & Dates", icon: MapPin },
-  { id: 2, title: "Budget & Travel", icon: Wallet },
-  { id: 3, title: "Style & Interests", icon: Compass },
+  { id: 2, title: "Group, Budget & Stay", icon: Wallet },
+  { id: 3, title: "Pace, Food & Interests", icon: Compass },
 ];
 
 const blankForm = {
@@ -58,12 +91,18 @@ const blankForm = {
   startDate: "",
   endDate: "",
   duration: "3",
+  adults: "2",
+  children: "0",
   travelers: "2",
+  travelType: "couple",
   budget: "",
+  budgetType: "group",
   interests: [],
   travelStyle: "standard",
-  preferredTransport: "any",
+  preferredTransport: "flexible",
   accommodation: "any",
+  foodPreference: "any",
+  travelPace: "balanced",
 };
 
 function titleCase(value) {
@@ -104,6 +143,12 @@ export default function Planner() {
       stored = null;
     }
     const base = { ...blankForm, ...(restored || stored || {}) };
+    if (!TRANSPORTS.some((t) => t.value === base.preferredTransport)) {
+      base.preferredTransport = "flexible";
+    }
+    if (!ACCOMMODATIONS.some((a) => a.value === base.accommodation)) {
+      base.accommodation = "any";
+    }
     const destinationId = searchParams.get("destination");
     if (destinationId && !restored) {
       base.destinationMode = "select";
@@ -160,10 +205,14 @@ export default function Planner() {
         }
       } else if (field === "duration" && current.startDate && Number(value) >= 1 && Number(value) <= 30) {
         next.endDate = addDaysISO(current.startDate, Number(value));
+      } else if (field === "adults" || field === "children") {
+        const a = Math.max(0, Number(field === "adults" ? value : current.adults || 1));
+        const c = Math.max(0, Number(field === "children" ? value : current.children || 0));
+        next.travelers = String(Math.max(1, a + c));
       }
       return next;
     });
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    setErrors((current) => ({ ...current, [field]: undefined, travelers: undefined }));
   };
 
   const toggleInterest = (interest) => {
@@ -208,8 +257,17 @@ export default function Planner() {
     }
 
     if (targetStep === 2 || targetStep === "all") {
-      if (!Number.isInteger(Number(form.travelers)) || Number(form.travelers) < 1 || Number(form.travelers) > 20) {
-        next.travelers = "Travelers must be between 1 and 20.";
+      const adultsNum = Number(form.adults);
+      const childrenNum = Number(form.children || 0);
+      const totalTravelers = adultsNum + childrenNum;
+      if (!Number.isInteger(adultsNum) || adultsNum < 1 || adultsNum > 20) {
+        next.adults = "At least 1 adult traveler (max 20) is required.";
+      }
+      if (!Number.isInteger(childrenNum) || childrenNum < 0 || childrenNum > 15) {
+        next.children = "Children must be between 0 and 15.";
+      }
+      if (totalTravelers < 1 || totalTravelers > 20) {
+        next.travelers = "Total travelers (adults + children) must be between 1 and 20.";
       }
       if (!form.budget || Number(form.budget) <= 0) {
         next.budget = "Budget must be greater than zero.";
@@ -229,6 +287,10 @@ export default function Planner() {
 
   const submit = async (event) => {
     event?.preventDefault();
+    if (step < 3) {
+      goNext();
+      return;
+    }
     setRequestError("");
     const validationErrors = validateStep("all");
     if (Object.keys(validationErrors).length > 0) {
@@ -239,21 +301,34 @@ export default function Planner() {
         validationErrors.duration
       ) {
         setStep(1);
-      } else if (validationErrors.travelers || validationErrors.budget) {
+      } else if (
+        validationErrors.adults ||
+        validationErrors.children ||
+        validationErrors.travelers ||
+        validationErrors.budget
+      ) {
         setStep(2);
       }
       return;
     }
 
+    const adultsNum = Math.max(1, Number(form.adults || 1));
+    const childrenNum = Math.max(0, Number(form.children || 0));
     const payload = {
       starting_location: form.startingLocation.trim(),
       duration: Number(form.duration),
       budget: Number(form.budget),
-      travelers: Number(form.travelers),
+      budget_type: form.budgetType || "group",
+      adults: adultsNum,
+      children: childrenNum,
+      travelers: adultsNum + childrenNum,
+      travel_type: form.travelType || "solo",
       interests: form.interests,
       travel_style: form.travelStyle,
       preferred_transport: form.preferredTransport,
       accommodation_preference: form.accommodation,
+      food_preference: form.foodPreference || "any",
+      travel_pace: form.travelPace || "balanced",
     };
     if (form.destinationMode === "select") {
       payload.destination = Number(form.destinationId);
@@ -279,8 +354,14 @@ export default function Planner() {
         state: { itinerary: result, plannerValues: savedValues, coords: resolvedDestCoords },
       });
     } catch (err) {
-      setErrors(getFieldErrors(err));
+      const fieldErrs = getFieldErrors(err);
+      setErrors(fieldErrs);
       setRequestError(getErrorMessage(err, "We could not generate this trip."));
+      if (fieldErrs.destination || fieldErrs.destination_text || fieldErrs.start_date || fieldErrs.end_date || fieldErrs.duration) {
+        setStep(1);
+      } else if (fieldErrs.adults || fieldErrs.children || fieldErrs.travelers || fieldErrs.budget) {
+        setStep(2);
+      }
     } finally {
       setGenerating(false);
     }
@@ -430,7 +511,15 @@ export default function Planner() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (item.id < step || Object.keys(validateStep(step)).length === 0) {
+                    if (item.id < step) {
+                      setStep(item.id);
+                    } else if (item.id > step) {
+                      for (let s = 1; s < item.id; s += 1) {
+                        if (Object.keys(validateStep(s)).length > 0) {
+                          setStep(s);
+                          return;
+                        }
+                      }
                       setStep(item.id);
                     }
                   }}
@@ -681,30 +770,75 @@ export default function Planner() {
 
           {step === 2 && (
             <div className="grid gap-6 md:grid-cols-2">
-              <div>
-                <label htmlFor="planner-travelers" className="block text-sm font-semibold text-charcoal">
-                  Number of travellers
-                </label>
-                <p className="mt-0.5 text-xs text-slate-500">Between 1 and 20 people.</p>
-                <input
-                  id="planner-travelers"
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={form.travelers}
-                  onChange={(event) => updateField("travelers", event.target.value)}
-                  disabled={generating}
-                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                />
-                {errors.travelers && <p className="mt-1.5 text-xs text-rose-600">{errors.travelers}</p>}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="planner-adults" className="block text-sm font-semibold text-charcoal">
+                    Adults
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Ages 12+</p>
+                  <input
+                    id="planner-adults"
+                    type="number"
+                    min="1"
+                    max="20"
+                    value={form.adults}
+                    onChange={(event) => updateField("adults", event.target.value)}
+                    disabled={generating}
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  />
+                  {errors.adults && <p className="mt-1.5 text-xs text-rose-600">{errors.adults}</p>}
+                </div>
+                <div>
+                  <label htmlFor="planner-children" className="block text-sm font-semibold text-charcoal">
+                    Children
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Under 12 (0–15)</p>
+                  <input
+                    id="planner-children"
+                    type="number"
+                    min="0"
+                    max="15"
+                    value={form.children}
+                    onChange={(event) => updateField("children", event.target.value)}
+                    disabled={generating}
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  />
+                  {errors.children && <p className="mt-1.5 text-xs text-rose-600">{errors.children}</p>}
+                </div>
+                {errors.travelers && (
+                  <p className="col-span-2 text-xs text-rose-600">{errors.travelers}</p>
+                )}
               </div>
 
               <div>
-                <label htmlFor="planner-budget" className="block text-sm font-semibold text-charcoal">
-                  Total trip budget (₹ INR)
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="planner-budget" className="block text-sm font-semibold text-charcoal">
+                    Trip budget (₹ INR)
+                  </label>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                    {[
+                      { value: "group", label: "Entire Group" },
+                      { value: "per_person", label: "Per Person" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateField("budgetType", opt.value)}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          form.budgetType === opt.value
+                            ? "bg-brand-600 text-white"
+                            : "text-slate-600 hover:text-charcoal"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Used to flag over-budget estimates and suggest cheaper options.
+                  {form.budgetType === "per_person"
+                    ? `Total group cap will be calculated for ${form.travelers || 1} traveler(s).`
+                    : "Total budget across all adults and children."}
                 </p>
                 <input
                   id="planner-budget"
@@ -721,18 +855,18 @@ export default function Planner() {
               </div>
 
               <div>
-                <label htmlFor="planner-transport" className="block text-sm font-semibold text-charcoal">
-                  Preferred transport
+                <label htmlFor="planner-travel-type" className="block text-sm font-semibold text-charcoal">
+                  Travel type
                 </label>
-                <p className="mt-0.5 text-xs text-slate-500">Primary mode for intercity or local travel.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Helps tailor stops, room sharing, and pacing.</p>
                 <select
-                  id="planner-transport"
-                  value={form.preferredTransport}
-                  onChange={(event) => updateField("preferredTransport", event.target.value)}
+                  id="planner-travel-type"
+                  value={form.travelType}
+                  onChange={(event) => updateField("travelType", event.target.value)}
                   disabled={generating}
                   className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                 >
-                  {TRANSPORTS.map((opt) => (
+                  {TRAVEL_TYPES.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -740,21 +874,51 @@ export default function Planner() {
                 </select>
               </div>
 
-              <div>
+              <div className="md:col-span-2">
+                <span className="block text-sm font-semibold text-charcoal">
+                  Preferred mode of travel
+                </span>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Choose a specific mode or keep Flexible so we match your budget. You can also switch modes on the results page.
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {TRANSPORTS.map((opt) => {
+                    const active = form.preferredTransport === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={generating}
+                        aria-pressed={active}
+                        onClick={() => updateField("preferredTransport", opt.value)}
+                        className={`rounded-xl border px-3.5 py-2 text-sm font-medium transition ${
+                          active
+                            ? "border-brand-600 bg-brand-600 text-white shadow-sm"
+                            : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="md:col-span-2">
                 <label htmlFor="planner-accommodation" className="block text-sm font-semibold text-charcoal">
                   Accommodation preference
                 </label>
-                <p className="mt-0.5 text-xs text-slate-500">Guides estimated stay costs.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Guides stay recommendations and nightly room estimates.</p>
                 <select
                   id="planner-accommodation"
                   value={form.accommodation}
                   onChange={(event) => updateField("accommodation", event.target.value)}
                   disabled={generating}
-                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:max-w-md"
                 >
-                  {ACCOMMODATIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {titleCase(option)}
+                  {ACCOMMODATIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))}
                 </select>
@@ -764,26 +928,66 @@ export default function Planner() {
 
           {step === 3 && (
             <div className="space-y-6">
-              <div>
-                <label htmlFor="planner-style" className="block text-sm font-semibold text-charcoal">
-                  Travel style &amp; pace
-                </label>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Adjusts activity comfort level and cost weighting.
-                </p>
-                <select
-                  id="planner-style"
-                  value={form.travelStyle}
-                  onChange={(event) => updateField("travelStyle", event.target.value)}
-                  disabled={generating}
-                  className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:max-w-sm"
-                >
-                  {TRAVEL_STYLES.map((style) => (
-                    <option key={style} value={style}>
-                      {titleCase(style)}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid gap-6 md:grid-cols-3">
+                <div>
+                  <label htmlFor="planner-pace" className="block text-sm font-semibold text-charcoal">
+                    Travel pace
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Stops scheduled per day.</p>
+                  <select
+                    id="planner-pace"
+                    value={form.travelPace}
+                    onChange={(event) => updateField("travelPace", event.target.value)}
+                    disabled={generating}
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  >
+                    {TRAVEL_PACES.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="planner-food" className="block text-sm font-semibold text-charcoal">
+                    Food preference
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Filters restaurant picks &amp; meal budget.</p>
+                  <select
+                    id="planner-food"
+                    value={form.foodPreference}
+                    onChange={(event) => updateField("foodPreference", event.target.value)}
+                    disabled={generating}
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  >
+                    {FOOD_PREFERENCES.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="planner-style" className="block text-sm font-semibold text-charcoal">
+                    Travel style
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">Comfort level &amp; activity weighting.</p>
+                  <select
+                    id="planner-style"
+                    value={form.travelStyle}
+                    onChange={(event) => updateField("travelStyle", event.target.value)}
+                    disabled={generating}
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3.5 py-3 text-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  >
+                    {TRAVEL_STYLES.map((style) => (
+                      <option key={style} value={style}>
+                        {titleCase(style)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <fieldset>
@@ -837,12 +1041,13 @@ export default function Planner() {
 
             <div className="flex gap-2">
               {step < 3 ? (
-                <Button type="button" variant="primary" size="lg" onClick={goNext}>
+                <Button key="planner-next-btn" type="button" variant="primary" size="lg" onClick={goNext}>
                   Continue
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
               ) : (
                 <Button
+                  key="planner-submit-btn"
                   type="submit"
                   variant="accent"
                   size="lg"

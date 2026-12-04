@@ -115,8 +115,45 @@ def geocode_place(query: str) -> dict:
         }
         cache.set(cache_key, payload, timeout=60 * 60 * 24)
         return payload
-    except requests.RequestException as exc:
-        logger.warning("Geocoding lookup failed for '%s': %s", cleaned, exc)
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("Nominatim lookup failed for '%s' (%s); trying Open-Meteo geocoding.", cleaned, exc)
+
+    # Open-Meteo Geocoding API fallback (OSM-backed, fast, no API key required)
+    try:
+        om_resp = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": cleaned, "count": 5, "language": "en", "format": "json"},
+            timeout=8,
+        )
+        om_resp.raise_for_status()
+        om_items = om_resp.json().get("results") or []
+        results = []
+        for item in om_items:
+            try:
+                lat = float(item["latitude"])
+                lon = float(item["longitude"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            label_parts = [item.get("name"), item.get("admin1"), item.get("country")]
+            results.append(
+                {
+                    "name": item.get("name") or cleaned,
+                    "display_name": ", ".join(p for p in dict.fromkeys(label_parts) if p),
+                    "latitude": lat,
+                    "longitude": lon,
+                    "source": "open-meteo-geocoding",
+                }
+            )
+        payload = {
+            "available": True,
+            "results": results,
+            "source": "open-meteo-geocoding",
+            "message": "" if results else f"No coordinates found for '{cleaned}'.",
+        }
+        cache.set(cache_key, payload, timeout=60 * 60 * 24)
+        return payload
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("Open-Meteo geocoding failed for '%s': %s", cleaned, exc)
         return {
             "available": False,
             "results": [],
@@ -442,6 +479,41 @@ def _fallback_nominatim_nearby(
     return places
 
 
+def _post_overpass(overpass_ql: str, timeout: tuple[int, int] = (4, 11)) -> tuple[list | None, bool]:
+    """Send an Overpass QL query across configured mirrors, returning (elements, succeeded)."""
+    mirrors = list(
+        dict.fromkeys(
+            [
+                "https://overpass.osm.ch/api/interpreter",
+                settings.OVERPASS_API_URL,
+                "https://overpass.kumi.systems/api/interpreter",
+                "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+            ]
+        )
+    )
+    headers = {
+        "User-Agent": "Mozilla/5.0 TripWiseAI/1.0",
+        "Accept": "application/json,text/plain,*/*",
+    }
+    for mirror_url in mirrors:
+        try:
+            resp = requests.post(
+                mirror_url,
+                data={"data": overpass_ql},
+                headers=headers,
+                timeout=timeout,
+            )
+            if resp.status_code in (403, 406, 429, 502, 503, 504):
+                logger.warning("Overpass mirror %s returned %s", mirror_url, resp.status_code)
+                continue
+            resp.raise_for_status()
+            return resp.json().get("elements", []), True
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning("Overpass mirror %s failed: %s", mirror_url, exc)
+            continue
+    return None, False
+
+
 def get_nearby_places(
     lat: float,
     lon: float,
@@ -472,36 +544,7 @@ def get_nearby_places(
             query_parts.append(f"{selector}(around:{clamped_radius},{lat},{lon});")
 
     overpass_ql = f"[out:json][timeout:10];({''.join(query_parts)});out center 35;"
-    mirrors = list(
-        dict.fromkeys(
-            [
-                settings.OVERPASS_API_URL,
-                "https://overpass.kumi.systems/api/interpreter",
-                "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-            ]
-        )
-    )
-
-    elements = None
-    overpass_succeeded = False
-    for mirror_url in mirrors:
-        try:
-            resp = requests.post(
-                mirror_url,
-                data={"data": overpass_ql},
-                headers=NOMINATIM_HEADERS,
-                timeout=11,
-            )
-            if resp.status_code in (429, 502, 503, 504):
-                logger.warning("Overpass mirror %s returned %s", mirror_url, resp.status_code)
-                continue
-            resp.raise_for_status()
-            elements = resp.json().get("elements", [])
-            overpass_succeeded = True
-            break
-        except (requests.RequestException, ValueError) as exc:
-            logger.warning("Overpass mirror %s failed for (%s, %s): %s", mirror_url, lat, lon, exc)
-            continue
+    elements, overpass_succeeded = _post_overpass(overpass_ql, timeout=(4, 11))
 
     places = []
     source_label = "OpenStreetMap Overpass API"
@@ -622,3 +665,456 @@ def get_exchange_rates() -> dict:
             "rates": {"INR": 1.0},
             "message": "Live currency conversion is temporarily unavailable; displaying INR (₹).",
         }
+
+
+def get_route_distance(orig_lat: float, orig_lon: float, dest_lat: float, dest_lon: float) -> dict:
+    """
+    Compute real road distance & driving duration via OSRM public routing API,
+    falling back transparently to a Haversine x 1.28 road-factor estimate when unavailable.
+    """
+    straight_km = _haversine_km(orig_lat, orig_lon, dest_lat, dest_lon)
+    cache_key = (
+        f"osrm_route:{round(orig_lat, 3)}:{round(orig_lon, 3)}:"
+        f"{round(dest_lat, 3)}:{round(dest_lon, 3)}"
+    )
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return {**cached, "from_cache": True}
+
+    try:
+        url = (
+            f"https://router.project-osrm.org/route/v1/driving/"
+            f"{orig_lon},{orig_lat};{dest_lon},{dest_lat}"
+        )
+        resp = requests.get(
+            url,
+            params={"overview": "false"},
+            headers=NOMINATIM_HEADERS,
+            timeout=(3, 6),
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        routes = data.get("routes") or []
+        if data.get("code") == "Ok" and routes:
+            route = routes[0]
+            road_km = round(float(route["distance"]) / 1000.0, 1)
+            drive_hours = round(float(route["duration"]) / 3600.0, 1)
+            payload = {
+                "available": True,
+                "straight_line_km": straight_km,
+                "road_distance_km": road_km,
+                "driving_duration_hours": drive_hours,
+                "is_estimated": False,
+                "source": "OSRM (OpenStreetMap routing)",
+                "from_cache": False,
+            }
+            cache.set(cache_key, payload, timeout=60 * 60 * 24)
+            return payload
+    except (requests.RequestException, KeyError, TypeError, ValueError) as exc:
+        logger.warning("OSRM routing failed (%s); using road-factor estimate.", exc)
+
+    estimated_road_km = round(max(straight_km * 1.28, straight_km), 1)
+    estimated_hours = round(estimated_road_km / 48.0, 1) if estimated_road_km > 0 else 0.0
+    return {
+        "available": False,
+        "straight_line_km": straight_km,
+        "road_distance_km": estimated_road_km,
+        "driving_duration_hours": estimated_hours,
+        "is_estimated": True,
+        "source": "Estimated (straight-line x 1.28 road factor; live routing unavailable)",
+        "from_cache": False,
+    }
+
+
+def _extract_osm_address(tags: dict) -> str:
+    """Build a concise human-readable address solely from present OSM addr:* tags."""
+    parts = [
+        tags.get("addr:housename"),
+        tags.get("addr:street"),
+        tags.get("addr:suburb") or tags.get("addr:neighbourhood"),
+        tags.get("addr:city") or tags.get("addr:town") or tags.get("addr:village"),
+    ]
+    return ", ".join(p.strip() for p in parts if isinstance(p, str) and p.strip())
+
+
+def _classify_osm_poi(tags: dict) -> tuple[str, str, list[str]]:
+    """
+    Classify an OSM element into (bucket, sub_category, interest_tags) where bucket is
+    'attraction', 'restaurant', 'accommodation', or 'ignore'.
+    """
+    tourism = (tags.get("tourism") or "").lower()
+    amenity = (tags.get("amenity") or "").lower()
+    historic = (tags.get("historic") or "").lower()
+    leisure = (tags.get("leisure") or "").lower()
+    natural = (tags.get("natural") or "").lower()
+    shop = (tags.get("shop") or "").lower()
+    name_low = (tags.get("name") or "").lower()
+
+    # Accommodations
+    if tourism in {"hotel", "guest_house", "hostel", "resort", "motel", "chalet", "apartment"}:
+        return "accommodation", tourism, ["relaxation"]
+
+    # Dining
+    if amenity in {"restaurant", "cafe", "fast_food", "food_court", "ice_cream"}:
+        return "restaurant", amenity, ["food"]
+
+    # Nightlife
+    if amenity in {"bar", "pub", "nightclub", "theatre", "cinema"}:
+        return "attraction", amenity, ["nightlife", "culture"]
+
+    # Religious / Temples
+    if amenity == "place_of_worship":
+        return "attraction", "temple_or_shrine", ["temples", "religious", "culture", "history"]
+
+    # Markets / Shopping
+    if amenity == "marketplace" or shop in {"mall", "department_store", "craft", "gift"} or "bazaar" in name_low or "market" in name_low:
+        return "attraction", "market", ["shopping", "culture", "food"]
+
+    # Beaches
+    if natural == "beach" or leisure == "beach_resort" or "beach" in name_low:
+        return "attraction", "beach", ["beaches", "nature", "relaxation"]
+
+    # Mountains / Peaks / Waterfalls / Lakes / Parks
+    if natural in {"peak", "waterfall", "cliff", "glacier", "valley", "hot_spring"}:
+        return "attraction", natural, ["mountains", "nature", "adventure"]
+    if natural == "water" or leisure in {"park", "garden", "nature_reserve"}:
+        return "attraction", leisure or "lake", ["nature", "relaxation", "parks"]
+
+    # Historic / Cultural / Museums
+    if historic or tourism in {"museum", "gallery"}:
+        sub = tourism or historic or "heritage"
+        return "attraction", sub, ["history", "culture", "heritage"]
+
+    # General attractions & viewpoints
+    if tourism in {"attraction", "viewpoint", "zoo", "theme_park", "aquarium"}:
+        tags_list = ["nature", "adventure"] if tourism == "viewpoint" else ["culture", "nature"]
+        if any(w in name_low for w in ("fort", "palace", "mahal", "museum", "tomb", "gate")):
+            tags_list.extend(["history", "heritage"])
+        if any(w in name_low for w in ("temple", "mandir", "church", "mosque", "gurudwara", "monastery")):
+            tags_list.extend(["temples", "religious"])
+        return "attraction", tourism, list(dict.fromkeys(tags_list))
+
+    return "ignore", "", []
+
+
+GENERIC_POI_NAMES = {
+    "temple",
+    "mandir",
+    "shrine",
+    "mosque",
+    "masjid",
+    "church",
+    "gurudwara",
+    "park",
+    "garden",
+    "museum",
+    "fort",
+    "palace",
+    "beach",
+    "lake",
+    "waterfall",
+    "viewpoint",
+    "market",
+    "bazaar",
+    "hotel",
+    "resort",
+    "hostel",
+    "restaurant",
+    "cafe",
+    "bar",
+    "attraction",
+    "monument",
+    "place",
+}
+
+
+def _is_generic_poi_name(name: str) -> bool:
+    norm = " ".join((name or "").strip().lower().split())
+    return not norm or norm in GENERIC_POI_NAMES or len(norm) < 3
+
+
+def _nominatim_targeted_pois(
+    lat: float,
+    lon: float,
+    destination_name: str,
+    radius: int,
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """Bounded Nominatim fallback returning categorized real OSM POIs when Overpass is sparse/down."""
+    delta_lat = max(radius / 111000.0, 0.06)
+    cos_lat = max(abs(math.cos(math.radians(lat))), 0.2)
+    delta_lon = delta_lat / cos_lat
+    viewbox = f"{lon - delta_lon},{lat + delta_lat},{lon + delta_lon},{lat - delta_lat}"
+
+    queries = [
+        ("attraction", "tourist attraction", "sightseeing", ["culture", "history"]),
+        ("attraction", "temple", "temple_or_shrine", ["temples", "religious", "culture"]),
+        ("attraction", "museum park lake beach fort", "landmark", ["history", "nature"]),
+        ("restaurant", "restaurant cafe", "restaurant", ["food"]),
+        ("accommodation", "hotel guesthouse hostel resort", "hotel", ["relaxation"]),
+    ]
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    attractions, restaurants, accommodations = [], [], []
+    seen = set()
+
+    for bucket, term, default_sub, default_tags in queries:
+        try:
+            resp = requests.get(
+                f"{settings.GEOCODING_SERVICE_URL}/search",
+                params={
+                    "q": f"{term} {destination_name}".strip(),
+                    "format": "json",
+                    "limit": 8,
+                    "bounded": 1,
+                    "viewbox": viewbox,
+                    "extratags": 1,
+                    "addressdetails": 1,
+                },
+                headers=NOMINATIM_HEADERS,
+                timeout=(3, 7),
+            )
+            resp.raise_for_status()
+            items = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning("Nominatim POI query '%s' failed: %s", term, exc)
+            # If Nominatim blocks access (e.g., 629 / non-JSON block), don't hammer remaining queries
+            if isinstance(exc, ValueError) or getattr(getattr(exc, "response", None), "status_code", None) in (403, 429, 629):
+                break
+            continue
+
+        for item in items:
+            try:
+                el_lat = float(item["lat"])
+                el_lon = float(item["lon"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            name = (item.get("name") or item.get("display_name", "").split(",")[0]).strip()
+            if not name or name.lower() == destination_name.strip().lower() or _is_generic_poi_name(name):
+                continue
+            dedupe_key = (bucket, name.lower())
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+
+            addr = item.get("address") or {}
+            addr_parts = [addr.get("road"), addr.get("suburb"), addr.get("city") or addr.get("town")]
+            address = ", ".join(p for p in addr_parts if p)
+            extratags = item.get("extratags") or {}
+
+            poi = {
+                "id": f"nom-{item.get('osm_id', len(seen))}",
+                "name": name,
+                "category": default_sub,
+                "interest_tags": list(default_tags),
+                "latitude": el_lat,
+                "longitude": el_lon,
+                "distance_from_center_km": _haversine_km(lat, lon, el_lat, el_lon),
+                "source": "OpenStreetMap Nominatim",
+                "retrieved_at": now_iso,
+                "is_verified_place": True,
+            }
+            if address:
+                poi["address"] = address
+            for tag_key, out_key in (
+                ("phone", "phone"),
+                ("contact:phone", "phone"),
+                ("website", "website"),
+                ("contact:website", "website"),
+                ("opening_hours", "opening_hours"),
+                ("cuisine", "cuisine"),
+                ("diet:vegetarian", "diet_vegetarian"),
+                ("stars", "stars"),
+            ):
+                if extratags.get(tag_key) and out_key not in poi:
+                    poi[out_key] = extratags[tag_key]
+
+            if bucket == "attraction":
+                attractions.append(poi)
+            elif bucket == "restaurant":
+                restaurants.append(poi)
+            elif bucket == "accommodation":
+                accommodations.append(poi)
+
+    return attractions, restaurants, accommodations
+
+
+def discover_destination_pois(
+    lat: float,
+    lon: float,
+    destination_name: str = "",
+    interests: list[str] | None = None,
+    food_preference: str = "any",
+    accommodation_preference: str = "standard",
+    radius: int = 12000,
+) -> dict:
+    """
+    Discover real categorized POIs (attractions, restaurants, accommodations) around a
+    destination via Overpass API with bounded Nominatim fallback. Preserves ONLY verified OSM fields.
+    """
+    clamped_radius = max(2000, min(int(radius), 10000))
+    stay_radius = min(clamped_radius, 4500)
+    cache_key = f"dest_pois:v3:{round(lat, 3)}:{round(lon, 3)}:{clamped_radius}"
+    base_data = cache.get(cache_key)
+    from_cache = base_data is not None
+
+    if base_data is None:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        overpass_ql = (
+            f"[out:json][timeout:10];("
+            f'node["tourism"~"attraction|museum|viewpoint|gallery"](around:{clamped_radius},{lat},{lon});'
+            f'way["tourism"~"attraction|museum|viewpoint"](around:{clamped_radius},{lat},{lon});'
+            f'node["historic"](around:{clamped_radius},{lat},{lon});'
+            f'way["historic"](around:{clamped_radius},{lat},{lon});'
+            f'node["natural"~"beach|peak|waterfall"](around:{clamped_radius},{lat},{lon});'
+            f'way["leisure"~"park|garden|nature_reserve|beach_resort"](around:{stay_radius},{lat},{lon});'
+            f'node["amenity"="place_of_worship"](around:{stay_radius},{lat},{lon});'
+            f'node["amenity"~"restaurant|cafe"](around:{stay_radius},{lat},{lon});'
+            f'node["tourism"~"hotel|guest_house|hostel|resort"](around:{stay_radius},{lat},{lon});'
+            f");out center tags 110;"
+        )
+        elements, overpass_ok = _post_overpass(overpass_ql, timeout=(4, 11))
+
+        attractions, restaurants, accommodations = [], [], []
+        seen_names = set()
+        sources_used = []
+
+        if overpass_ok and elements:
+            sources_used.append("OpenStreetMap Overpass")
+            for el in elements:
+                tags = el.get("tags") or {}
+                name = (tags.get("name") or "").strip()
+                if not name or _is_generic_poi_name(name):
+                    continue
+                el_lat = el.get("lat") if el.get("lat") is not None else (el.get("center") or {}).get("lat")
+                el_lon = el.get("lon") if el.get("lon") is not None else (el.get("center") or {}).get("lon")
+                if el_lat is None or el_lon is None:
+                    continue
+
+                bucket, sub_cat, interest_tags = _classify_osm_poi(tags)
+                if bucket == "ignore":
+                    continue
+
+                norm_name = " ".join(name.lower().split())
+                if (bucket, norm_name) in seen_names:
+                    continue
+                seen_names.add((bucket, norm_name))
+
+                el_lat_f = float(el_lat)
+                el_lon_f = float(el_lon)
+                poi = {
+                    "id": f"{el.get('type', 'n')}-{el.get('id')}",
+                    "name": name,
+                    "category": sub_cat,
+                    "interest_tags": interest_tags,
+                    "latitude": el_lat_f,
+                    "longitude": el_lon_f,
+                    "distance_from_center_km": _haversine_km(lat, lon, el_lat_f, el_lon_f),
+                    "source": "OpenStreetMap Overpass",
+                    "retrieved_at": now_iso,
+                    "is_verified_place": True,
+                }
+                address = _extract_osm_address(tags)
+                if address:
+                    poi["address"] = address
+                for tag_key, out_key in (
+                    ("phone", "phone"),
+                    ("contact:phone", "phone"),
+                    ("website", "website"),
+                    ("contact:website", "website"),
+                    ("opening_hours", "opening_hours"),
+                    ("cuisine", "cuisine"),
+                    ("diet:vegetarian", "diet_vegetarian"),
+                    ("diet:vegan", "diet_vegan"),
+                    ("stars", "stars"),
+                ):
+                    if tags.get(tag_key) and out_key not in poi:
+                        poi[out_key] = tags[tag_key]
+
+                if bucket == "attraction":
+                    attractions.append(poi)
+                elif bucket == "restaurant":
+                    restaurants.append(poi)
+                elif bucket == "accommodation":
+                    accommodations.append(poi)
+
+        if len(attractions) < 6 or not restaurants or not accommodations:
+            nom_att, nom_rest, nom_acc = _nominatim_targeted_pois(lat, lon, destination_name, clamped_radius)
+            if nom_att or nom_rest or nom_acc:
+                sources_used.append("OpenStreetMap Nominatim")
+            for target_list, incoming, b_name in (
+                (attractions, nom_att, "attraction"),
+                (restaurants, nom_rest, "restaurant"),
+                (accommodations, nom_acc, "accommodation"),
+            ):
+                for item in incoming:
+                    norm = " ".join(item["name"].lower().split())
+                    if (b_name, norm) not in seen_names:
+                        seen_names.add((b_name, norm))
+                        target_list.append(item)
+
+        base_data = {
+            "available": bool(attractions or restaurants or accommodations),
+            "sources": list(dict.fromkeys(sources_used)),
+            "retrieved_at": now_iso,
+            "attractions": attractions,
+            "restaurants": restaurants,
+            "accommodations": accommodations,
+        }
+        if base_data["available"]:
+            cache.set(cache_key, base_data, timeout=60 * 60)
+
+    # Personalize ranking without mutating cached base lists
+    interest_set = {i.lower() for i in (interests or [])}
+    # Normalize synonymous interest terms
+    if "temples" in interest_set:
+        interest_set.add("religious")
+    if "religious" in interest_set:
+        interest_set.add("temples")
+
+    def _score_attraction(poi: dict) -> tuple:
+        overlap = len(interest_set & set(poi.get("interest_tags", [])))
+        has_details = 1 if (poi.get("address") or poi.get("website") or poi.get("opening_hours")) else 0
+        return (-overlap, -has_details, poi.get("distance_from_center_km", 99.0))
+
+    ranked_attractions = sorted(base_data["attractions"], key=_score_attraction)[:45]
+
+    food_pref = (food_preference or "any").lower()
+
+    def _score_restaurant(poi: dict) -> tuple:
+        diet_match = 0
+        name_low = poi["name"].lower()
+        cuisine_low = (poi.get("cuisine") or "").lower()
+        if food_pref == "vegetarian" and (poi.get("diet_vegetarian") == "yes" or "veg" in name_low or "veg" in cuisine_low):
+            diet_match = 2
+        elif food_pref == "vegan" and (poi.get("diet_vegan") == "yes" or "vegan" in name_low or "vegan" in cuisine_low):
+            diet_match = 2
+        elif food_pref == "local" and any(k in cuisine_low for k in ("indian", "regional", "local", "rajasthani", "punjabi", "goan", "himachali")):
+            diet_match = 2
+        return (-diet_match, poi.get("distance_from_center_km", 99.0))
+
+    ranked_restaurants = sorted(base_data["restaurants"], key=_score_restaurant)[:20]
+
+    acc_pref = (accommodation_preference or "standard").lower()
+
+    def _score_accommodation(poi: dict) -> tuple:
+        cat = poi.get("category", "")
+        pref_match = 0
+        if acc_pref in {"budget", "hostel", "budget_hotel", "homestay"} and cat in {"hostel", "guest_house", "homestay", "motel"}:
+            pref_match = 2
+        elif acc_pref in {"standard", "hotel"} and cat in {"hotel", "guest_house"}:
+            pref_match = 2
+        elif acc_pref in {"premium", "luxury", "resort"} and cat in {"resort", "hotel"}:
+            pref_match = 2
+        return (-pref_match, poi.get("distance_from_center_km", 99.0))
+
+    ranked_accommodations = sorted(base_data["accommodations"], key=_score_accommodation)[:15]
+
+    return {
+        "available": base_data["available"],
+        "sources": base_data["sources"],
+        "from_cache": from_cache,
+        "retrieved_at": base_data["retrieved_at"],
+        "attractions": ranked_attractions,
+        "restaurants": ranked_restaurants,
+        "accommodations": ranked_accommodations,
+    }

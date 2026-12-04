@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { fetchCurrentUser, loginUser, registerUser, updateCurrentUser } from "../api/auth";
+import { ensureCsrfToken } from "../api/client";
 import {
   clearAuthStorage,
   getAccessToken,
@@ -15,6 +16,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(() => Boolean(getAccessToken()));
 
   useEffect(() => {
+    ensureCsrfToken().catch(() => {});
     const token = getAccessToken();
     if (!token) {
       setLoading(false);
@@ -47,6 +49,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (credentials) => {
+    clearAuthStorage();
     const data = await loginUser(credentials);
     setTokens({ access: data.access, refresh: data.refresh });
     setStoredUser(data.user);
@@ -55,6 +58,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async (payload) => {
+    clearAuthStorage();
     const data = await registerUser(payload);
     setTokens({ access: data.access, refresh: data.refresh });
     setStoredUser(data.user);

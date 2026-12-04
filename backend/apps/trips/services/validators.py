@@ -95,15 +95,33 @@ def parse_and_validate_itinerary(raw_payload, expected_days: int, default_destin
             estimated_cost = _to_non_negative_number(
                 act.get("estimated_cost", 0), f"days[{idx}].activities[{act_idx}].estimated_cost"
             )
-            validated_activities.append(
-                {
-                    "time_slot": time_slot,
-                    "name": name,
-                    "description": description,
-                    "category": category,
-                    "estimated_cost": estimated_cost,
-                }
-            )
+            act_payload = {
+                "time_slot": time_slot,
+                "name": name,
+                "description": description,
+                "category": category,
+                "estimated_cost": estimated_cost,
+            }
+            # Preserve optional real-data / transparency fields if provided
+            for opt_key in (
+                "poi_id",
+                "latitude",
+                "longitude",
+                "address",
+                "suggested_duration_hours",
+                "reason",
+                "distance_from_previous_km",
+                "travel_time_minutes",
+                "is_verified_place",
+                "is_cost_estimated",
+                "source",
+                "website",
+                "phone",
+                "opening_hours",
+            ):
+                if opt_key in act and act[opt_key] is not None:
+                    act_payload[opt_key] = act[opt_key]
+            validated_activities.append(act_payload)
 
         food_suggestions = day_item.get("food_suggestions", [])
         if not isinstance(food_suggestions, list):
@@ -159,4 +177,19 @@ def parse_and_validate_itinerary(raw_payload, expected_days: int, default_destin
     }
     if validated_accommodations:
         result["accommodation_suggestions"] = validated_accommodations
+
+    for meta_key in (
+        "trip_metadata",
+        "transport_plan",
+        "weather_summary",
+        "accommodation_recommendations",
+        "restaurant_recommendations",
+        "detailed_budget_breakdown",
+        "day_wise_expenses",
+        "cost_assumptions",
+        "data_sources",
+        "last_updated",
+    ):
+        if meta_key in data and data[meta_key] is not None:
+            result[meta_key] = data[meta_key]
     return result

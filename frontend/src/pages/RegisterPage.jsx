@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Compass, Lock, Mail, User } from "lucide-react";
+import { Lock, Mail, User } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { getErrorMessage, getFieldErrors } from "../api/errors";
+import BrandLogo from "../components/ui/BrandLogo";
 import Button from "../components/ui/Button";
 import Card from "../components/ui/Card";
 import { useAuth } from "../context/AuthContext";
@@ -77,11 +78,14 @@ export default function RegisterPage() {
     <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-12">
       <Card className="w-full p-6 sm:p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
-            <Compass className="h-6 w-6" />
+          <div className="mb-3 flex justify-center">
+            <BrandLogo size="lg" showText={false} />
           </div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Create your account</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-2xl font-extrabold text-slate-900">Join Dora</h1>
+          <p className="mt-0.5 text-xs font-semibold uppercase tracking-wider text-teal-600">
+            The Explorer
+          </p>
+          <p className="mt-1.5 text-sm text-slate-500">
             Save personalized itineraries and manage your upcoming trips.
           </p>
         </div>
